@@ -1,0 +1,69 @@
+# Personal Agent Harness
+
+个人专属智能体的运行内核。当前版本搭建框架，不实现剪辑、直播、发布、赚钱等业务功能。
+
+采用 **轻量 Harness + Agent Loop + 可替换适配器**，运行时只依赖 Python 3.10+ 标准库。
+没有接入真实模型，没有网络调用，没有自动读取个人资料，也不会执行 shell。
+
+## 运行
+
+在本项目目录运行：
+
+```powershell
+python manage.py test
+python manage.py demo
+python manage.py inspect <run_id>
+python manage.py events <run_id>
+```
+
+`demo` 使用明确标记的 MockModel，仅验证创建任务、模型适配接口、循环和持久化。
+默认数据库在当前工作目录的 `.runtime/agent.sqlite3`；可用 `python manage.py --db <path> demo` 指定。
+运行命令不需要 pip、API key、云端服务或修改系统环境。
+
+需要安装为包时，在独立虚拟环境执行 `python -m pip install -e .`，随后使用 `personal-agent` 命令。
+构建可能需要获取 setuptools；无需安装即可运行上述验证命令。
+
+## 已实现
+
+- 模型、工具执行器、记忆及沙箱生命周期接口。
+- 串行工具调用循环：每轮一个工具调用或最终答案。
+- 默认拒绝工具，按任务保存明确的工具白名单。
+- 工具参数校验入口，未配置执行器时拒绝执行。
+- 步数、上下文及单条消息大小限制；模型和工具调用超时。
+- SQLite 任务快照和事件原子提交；版本冲突检测与单任务独占运行。
+- 工具调用前保存操作标识；结果不明时停止，禁止自动重发。
+- asyncio 取消、模型错误恢复、孤儿任务人工恢复、工具结果人工核对接口。
+- 离线诊断 CLI 和故障场景测试。
+
+## 目录
+
+```text
+src/personal_agent/
+  contracts.py       模型、工具、执行器、记忆和沙箱接口
+  policy.py          每个任务的权限和运行限额
+  runtime.py         Harness 与 Agent Loop
+  store.py           SQLite 快照、事件及恢复
+  adapters/mock.py   离线模型替身
+  cli.py             框架诊断命令
+tests/               权限、故障、取消、持久化及恢复测试
+docs/                架构边界、扩展约定和安全说明
+```
+
+## 明确的边界
+
+**这是可以运行和扩展的框架基线，不是经过加固的生产沙箱平台。**
+
+`SandboxProvider` 目前只有接口；未实现 gVisor、microVM、容器、网络隔离或 GPU 资源管理。
+Python 类、进程内权限判断和工作目录都不等同于系统安全边界。
+生产使用前必须接入经过验证的隔离执行服务，并在服务端再次鉴权。
+
+数据库保存提示词、工具参数和结果，当前未加密。不要写入真实凭据或敏感个人资料。
+没有自动记忆注入、上下文摘要、模型费用预算、远程 API、UI、插件下载或后台常驻服务。
+没有 exactly-once 外部操作保证；发生不确定结果时采用保守暂停。
+
+详细设计见 [架构](docs/architecture.md)、[安全及扩展约定](docs/security.md) 和 [本次验证记录](docs/verification.md)。
+
+## 插件基础设施：第一步
+
+已支持 plugin.json 的静态校验。运行 python manage.py validate-plugin examples/plugins/example/plugin.json。
+详细格式和边界见 [插件清单](docs/plugin-manifest.md)。校验不会加载插件或授予权限。
