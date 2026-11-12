@@ -21,8 +21,11 @@ class Harness:
             AgentLoop(model), self._lifecycle, ToolGateway(tools, executors or {}),
         )
 
-    def create(self, prompt: str, policy: RunPolicy | None = None) -> str:
-        return self._lifecycle.create(prompt, policy or RunPolicy())
+    def create(
+        self, prompt: str, policy: RunPolicy | None = None,
+        *, history: Sequence[Mapping[str, Any]] = (),
+    ) -> str:
+        return self._lifecycle.create(prompt, policy or RunPolicy(), history=history)
 
     async def run(self, run_id: str) -> dict[str, Any]:
         return await self._runner.run(run_id)

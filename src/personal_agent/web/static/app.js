@@ -1,0 +1,325 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const state = {
+  token: null,
+  selected: null,
+  conversation: null,
+  sending: false,
+  drafts: new Map(),
+  requests: new Map(),
+  rendered: "",
+  polling: false,
+};
+function notice(text) {
+  $("notice-text").textContent = text;
+  $("notice").hidden = !text;
+}
+async function api(path, options = {}, retry = true) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Chat-Token": state.token || "",
+      ...options.headers,
+    },
+    cache: "no-store",
+  });
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("本地服务未响应，请检查服务是否仍在运行。");
+  }
+  if (response.status === 403 && retry && options.method) {
+    const config = await api("/api/bootstrap", {}, false);
+    state.token = config.token;
+    return api(path, options, false);
+  }
+  if (!response.ok) throw new Error(data.error || "请求失败");
+  return data;
+}
+function closeMenu() {
+  $("sidebar").classList.remove("open");
+  $("backdrop").hidden = true;
+}
+function resizeInput() {
+  const input = $("message-input");
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 170) + "px";
+  $("char-count").textContent =
+    input.value.length > 1000 ? input.value.length + " / 32000" : "";
+  updateControls();
+}
+function updateControls() {
+  const busy = !!state.conversation?.active_message_id;
+  $("send").hidden = busy;
+  $("stop").hidden = !busy;
+  $("send").disabled =
+    state.sending || !state.token || !$("message-input").value.trim();
+  $("new-chat").disabled = state.sending || !state.token;
+}
+function renderList(conversations) {
+  $("conversation-count").textContent = conversations.length;
+  const nav = $("conversation-list");
+  nav.replaceChildren();
+  if (!conversations.length) {
+    const p = document.createElement("p");
+    p.className = "empty-list";
+    p.textContent = "新的想法，从这里开始。";
+    nav.append(p);
+    return;
+  }
+  for (const c of conversations) {
+    const button = document.createElement("button");
+    button.className =
+      "conversation" + (c.id === state.selected ? " active" : "");
+    button.title = c.title;
+    if (c.id === state.selected) button.setAttribute("aria-current", "true");
+    const icon = document.createElement("span");
+    icon.className = "bubble";
+    icon.textContent = "◷";
+    const title = document.createElement("span");
+    title.className = "title";
+    title.textContent = c.title;
+    button.append(icon, title);
+    if (c.active_message_id) {
+      const dot = document.createElement("span");
+      dot.className = "working";
+      dot.setAttribute("aria-label", "正在回复");
+      button.append(dot);
+    }
+    button.addEventListener("click", () =>
+      selectConversation(c.id).catch((e) => notice(e.message)),
+    );
+    nav.append(button);
+  }
+}
+async function refreshList() {
+  renderList(await api("/api/conversations"));
+}
+const statuses = {
+  queued: "等待回复",
+  running: "正在回复",
+  cancelled: "已停止",
+  failed: "回复失败",
+  interrupted: "服务中断",
+  exhausted: "达到限额",
+  blocked: "已拦截",
+  needs_review: "待核对",
+};
+function renderConversation(conversation) {
+  if (conversation.id !== state.selected) return;
+  state.conversation = conversation;
+  $("chat-title").textContent = conversation.title;
+  const signature = JSON.stringify(conversation.messages);
+  if (signature !== state.rendered) {
+    const scroll = $("chat-scroll");
+    const nearBottom =
+      scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+    const first = !state.rendered;
+    state.rendered = signature;
+    const container = $("messages");
+    container.replaceChildren();
+    $("welcome").hidden = conversation.messages.length > 0;
+    for (const message of conversation.messages) {
+      const pending = ["queued", "running"].includes(message.status);
+      const article = document.createElement("article");
+      article.className =
+        "message " + message.role + (pending ? " pending" : "");
+      const head = document.createElement("div");
+      head.className = "message-head";
+      const avatar = document.createElement("span");
+      avatar.className = "message-avatar";
+      avatar.textContent = message.role === "user" ? "你" : "✳";
+      const name = document.createElement("strong");
+      name.textContent = message.role === "user" ? "你" : "QJG";
+      const time = document.createElement("time");
+      time.dateTime = message.created_at;
+      time.textContent = new Date(message.created_at).toLocaleTimeString(
+        "zh-CN",
+        { hour: "2-digit", minute: "2-digit" },
+      );
+      head.append(avatar, name, time);
+      const content = document.createElement("div");
+      content.className = "message-text";
+      content.textContent = pending ? "正在生成演示回复" : message.content;
+      article.append(head, content);
+      if (message.role === "assistant") {
+        const tools = document.createElement("div");
+        tools.className = "message-tools";
+        const status = document.createElement("span");
+        status.className = "message-state";
+        status.textContent = statuses[message.status] || "离线演示回复";
+        tools.append(status);
+        if (message.content) {
+          const copy = document.createElement("button");
+          copy.className = "copy";
+          copy.textContent = "复制";
+          copy.setAttribute("aria-label", "复制回复");
+          copy.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(message.content);
+              copy.textContent = "已复制";
+            } catch {
+              notice("复制失败，请选择文本手动复制。");
+            }
+          };
+          tools.append(copy);
+        }
+        article.append(tools);
+      }
+      container.append(article);
+    }
+    if (first || nearBottom) scroll.scrollTop = scroll.scrollHeight;
+  }
+  updateControls();
+}
+async function selectConversation(id) {
+  if (state.selected)
+    state.drafts.set(state.selected, $("message-input").value);
+  state.selected = id;
+  state.conversation = null;
+  state.rendered = "";
+  localStorage.setItem("qjg.selected", id);
+  $("message-input").value = state.drafts.get(id) || "";
+  resizeInput();
+  closeMenu();
+  const result = await api("/api/conversations/" + id);
+  renderConversation(result);
+  await refreshList();
+}
+async function newConversation() {
+  const result = await api("/api/conversations", {
+    method: "POST",
+    body: "{}",
+  });
+  await selectConversation(result.id);
+  $("message-input").focus();
+}
+async function send(event) {
+  event.preventDefault();
+  const content = $("message-input").value.trim();
+  if (!content || state.sending || state.conversation?.active_message_id)
+    return;
+  state.sending = true;
+  updateControls();
+  notice("");
+  let id = state.selected;
+  try {
+    if (!id) {
+      const c = await api("/api/conversations", { method: "POST", body: "{}" });
+      id = c.id;
+      state.selected = id;
+      localStorage.setItem("qjg.selected", id);
+    }
+    const previous = state.requests.get(id);
+    const request =
+      previous?.content === content
+        ? previous
+        : { content, request_id: crypto.randomUUID() };
+    state.requests.set(id, request);
+    const result = await api("/api/conversations/" + id + "/messages", {
+      method: "POST",
+      body: JSON.stringify(request),
+    });
+    state.requests.delete(id);
+    state.drafts.delete(id);
+    if (state.selected === id) {
+      $("message-input").value = "";
+      resizeInput();
+      renderConversation(result);
+      $("chat-scroll").scrollTop = $("chat-scroll").scrollHeight;
+    }
+    await refreshList();
+  } catch (error) {
+    notice(error.message + " 你的输入已保留，可以重试。");
+  } finally {
+    state.sending = false;
+    updateControls();
+  }
+}
+async function poll() {
+  if (state.polling || !state.token) return;
+  state.polling = true;
+  try {
+    const id = state.selected;
+    if (id) {
+      const result = await api("/api/conversations/" + id);
+      if (id === state.selected) {
+        const changed =
+          state.conversation?.active_message_id !== result.active_message_id;
+        renderConversation(result);
+        if (changed) await refreshList();
+        if ($("notice-text").textContent.startsWith("连接已断开")) notice("");
+      }
+    }
+  } catch (error) {
+    notice("连接已断开，聊天记录保存在本机。服务恢复后会自动重连。");
+  } finally {
+    state.polling = false;
+  }
+}
+$("composer").addEventListener("submit", send);
+$("message-input").addEventListener("input", () => {
+  if (state.selected)
+    state.drafts.set(state.selected, $("message-input").value);
+  resizeInput();
+});
+$("message-input").addEventListener("keydown", (event) => {
+  if (
+    event.key === "Enter" &&
+    !event.shiftKey &&
+    !event.isComposing &&
+    event.keyCode !== 229
+  ) {
+    event.preventDefault();
+    if (!$("send").disabled && !$("send").hidden) $("composer").requestSubmit();
+  }
+});
+$("new-chat").onclick = () =>
+  newConversation().catch((error) => notice(error.message));
+$("stop").onclick = async () => {
+  const id = state.selected;
+  try {
+    const result = await api("/api/conversations/" + id + "/cancel", {
+      method: "POST",
+      body: "{}",
+    });
+    renderConversation(result);
+    await refreshList();
+  } catch (error) {
+    notice(error.message);
+  }
+};
+$("dismiss-notice").onclick = () => notice("");
+$("menu").onclick = () => {
+  $("sidebar").classList.add("open");
+  $("backdrop").hidden = false;
+};
+$("backdrop").onclick = closeMenu;
+for (const button of document.querySelectorAll("[data-prompt]"))
+  button.onclick = () => {
+    $("message-input").value = button.dataset.prompt;
+    resizeInput();
+    $("message-input").focus();
+  };
+async function boot() {
+  try {
+    const config = await api("/api/bootstrap");
+    state.token = config.token;
+    const conversations = await api("/api/conversations");
+    renderList(conversations);
+    const previous = localStorage.getItem("qjg.selected");
+    if (conversations.length)
+      await selectConversation(
+        conversations.some((c) => c.id === previous)
+          ? previous
+          : conversations[0].id,
+      );
+    updateControls();
+  } catch (error) {
+    notice(error.message);
+  }
+}
+boot();
+setInterval(poll, 700);

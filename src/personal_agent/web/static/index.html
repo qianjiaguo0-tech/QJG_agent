@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>QJG · 私人工作空间</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="/" aria-label="QJG 首页"
+          ><span class="brand-icon">Q</span
+          ><span>QJG<span class="brand-sub">PERSONAL WORKSPACE</span></span></a
+        >
+        <button id="new-chat" class="new-chat">
+          <span>＋</span> 新建会话 <kbd>NEW</kbd>
+        </button>
+        <div class="section-label">
+          你的会话 <span id="conversation-count">0</span>
+        </div>
+        <nav id="conversation-list" aria-label="历史会话">
+          <p class="empty-list">新的想法，从这里开始。</p>
+        </nav>
+        <div class="sidebar-bottom">
+          <span class="avatar">Q</span>
+          <div>
+            <strong>我的工作空间</strong><small><i></i> 仅在本机运行</small>
+          </div>
+          <span class="local-tag">LOCAL</span>
+        </div>
+      </aside>
+      <button
+        id="backdrop"
+        class="backdrop"
+        aria-label="关闭侧边栏"
+        hidden
+      ></button>
+      <main>
+        <header class="topbar">
+          <div class="header-left">
+            <button
+              id="menu"
+              class="icon-button mobile-only"
+              aria-label="展开会话列表"
+            >
+              ☰</button
+            ><span class="breadcrumb">工作空间</span
+            ><span class="slash">/</span>
+            <h1 id="chat-title">新会话</h1>
+          </div>
+          <div class="mode">
+            <span class="status-dot"></span>离线演示
+            <span class="mode-short">· MockModel</span>
+          </div>
+        </header>
+        <div id="notice" class="notice" role="alert" hidden>
+          <span id="notice-text"></span
+          ><button id="dismiss-notice" aria-label="关闭通知">×</button>
+        </div>
+        <div class="chat-scroll" id="chat-scroll">
+          <section class="welcome" id="welcome">
+            <div class="welcome-symbol" aria-hidden="true">✳</div>
+            <div class="eyebrow">YOUR SPACE TO THINK & CREATE</div>
+            <h2>今天，想一起完成什么？</h2>
+            <p>从一个想法、一段文字，或一个问题开始。</p>
+            <div class="suggestions">
+              <button data-prompt="帮我梳理今天的计划">
+                <span class="card-icon">☷</span><strong>理清思路</strong
+                ><small>把零散想法整理成计划</small><span class="arrow">↗</span>
+              </button>
+              <button data-prompt="帮我构思一个内容选题">
+                <span class="card-icon">✧</span><strong>开始创作</strong
+                ><small>为下一个作品找到灵感</small><span class="arrow">↗</span>
+              </button>
+              <button data-prompt="介绍一下当前工作空间的能力">
+                <span class="card-icon">⌘</span><strong>探索工作空间</strong
+                ><small>了解现在可以做什么</small><span class="arrow">↗</span>
+              </button>
+            </div>
+            <div class="demo-note">
+              <span>◌</span> 当前使用演示回复，尚未连接真实 AI 模型。
+            </div>
+          </section>
+          <section
+            class="messages"
+            id="messages"
+            role="log"
+            aria-label="聊天记录"
+            aria-live="polite"
+            aria-relevant="additions text"
+          ></section>
+        </div>
+        <footer class="composer-area">
+          <form id="composer" class="composer">
+            <label class="sr-only" for="message-input">输入消息</label>
+            <textarea
+              id="message-input"
+              rows="1"
+              maxlength="32000"
+              placeholder="给你的智能体发消息…"
+              autocomplete="off"
+            ></textarea>
+            <div class="composer-bottom">
+              <span class="composer-label"
+                ><span class="tiny-spark">✳</span> QJG Chat
+                <span id="char-count"></span></span
+              ><button
+                id="send"
+                class="send-button"
+                type="submit"
+                aria-label="发送消息"
+                disabled
+              >
+                ↑</button
+              ><button id="stop" class="stop-button" type="button" hidden>
+                ■ 停止回复
+              </button>
+            </div>
+          </form>
+          <div class="composer-meta">
+            <span><i></i>聊天记录保存在本机</span
+            ><span>Enter 发送 <b>·</b> Shift + Enter 换行</span>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>

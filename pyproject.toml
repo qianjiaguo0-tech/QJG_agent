@@ -23,3 +23,6 @@ line-length = 100
 pythonVersion = "3.10"
 typeCheckingMode = "standard"
 include = ["src"]
+
+[tool.setuptools.package-data]
+personal_agent = ["web/static/*.html", "web/static/*.css", "web/static/*.js"]

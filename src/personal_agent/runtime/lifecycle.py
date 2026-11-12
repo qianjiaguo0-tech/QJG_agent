@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Mapping, Sequence
 from uuid import uuid4
 
 from ..contracts import ExecutionRequest, RunStore
 from ..errors import Conflict
 from ..policy import RunPolicy
+from ..serialization import encode
 from .state import transition
 
 
@@ -101,14 +102,28 @@ class RunLifecycle:
     def __init__(self, store: RunStore) -> None:
         self._store = store
 
-    def create(self, prompt: str, policy: RunPolicy) -> str:
+    def create(
+        self, prompt: str, policy: RunPolicy, *, history: Sequence[Mapping[str, Any]] = (),
+    ) -> str:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt must be non-empty text")
         if len(prompt) > policy.max_message_chars:
             raise ValueError("Prompt exceeds message limit")
+        messages = []
+        for message in history:
+            if not isinstance(message, Mapping) or set(message) != {"role", "content"}:
+                raise ValueError("History must contain only role/content")
+            if message["role"] not in ("user", "assistant"):
+                raise ValueError("History cannot inject system or tool messages")
+            if not isinstance(message["content"], str) or len(message["content"]) > policy.max_message_chars:
+                raise ValueError("Invalid history content")
+            messages.append(dict(message))
+        messages.append({"role": "user", "content": prompt})
+        if history and len(encode(messages)) > policy.max_context_chars:
+            raise ValueError("History exceeds context limit")
         run = {
             "id": uuid4().hex, "version": 0, "status": "ready", "steps": 0,
-            "policy": asdict(policy), "messages": [{"role": "user", "content": prompt}],
+            "policy": asdict(policy), "messages": messages,
             "pending": None, "answer": None,
         }
         self._store.insert(run, "created")

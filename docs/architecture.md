@@ -98,3 +98,8 @@ RunStore 自定义适配器需实现 insert/load/save/events；见测试中的�
 
 插件生命周期管理、服务注册表、事件接口、真实隔离执行器和版本绑定仍属于后续工作。
 新增能力必须遵守导入约束和网关授权路径。
+
+## 聊天入口
+
+新增 web/ 本地 HTTP 与静态界面、chat/ 会话应用层和 storage/chat_sqlite.py。chat/ 只通过 ChatAgent/ChatStore 协议工作，核心不反向依赖聊天层。
+Harness.create 新增可选 history 关键字参数，只接受普通 user/assistant 消息；具体边界见 [聊天说明](chat.md)。

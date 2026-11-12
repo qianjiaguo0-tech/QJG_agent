@@ -3,13 +3,14 @@
 个人专属智能体的运行内核。当前版本搭建框架，不实现剪辑、直播、发布、赚钱等业务功能。
 
 采用 **轻量 Harness + Agent Loop + 可替换适配器**，运行时只依赖 Python 3.10+ 标准库。
-没有接入真实模型，没有网络调用，没有自动读取个人资料，也不会执行 shell。
+没有接入真实模型，不调用外部网络服务，不自动读取个人资料，也不会执行 shell。本地聊天界面通过本机回环 HTTP 工作。
 
 ## 运行
 
 在本项目目录运行：
 
 ```powershell
+python manage.py chat --open
 python manage.py test
 python manage.py demo
 python manage.py inspect <run_id>
@@ -50,7 +51,9 @@ src/personal_agent/
   serialization.py   JSON 编解码约定
   plugins/           静态清单与兼容性校验
   adapters/mock.py   离线模型替身
-  cli.py             框架诊断命令
+  chat/              会话服务与接口
+  web/               本地 HTTP 入口与聊天界面
+  cli.py             启动与诊断命令
 tests/               权限、故障、取消、持久化及恢复测试
 docs/                架构边界、扩展约定和安全说明
 ```
@@ -64,7 +67,7 @@ Python 类、进程内权限判断和工作目录都不等同于系统安全边�
 生产使用前必须接入经过验证的隔离执行服务，并在服务端再次鉴权。
 
 数据库保存提示词、工具参数和结果，当前未加密。不要写入真实凭据或敏感个人资料。
-没有自动记忆注入、上下文摘要、模型费用预算、远程 API、UI、插件下载或后台常驻服务。
+没有自动记忆注入、上下文摘要、模型费用预算、远程部署 API、插件下载或自动启动的后台常驻服务。
 没有 exactly-once 外部操作保证；发生不确定结果时采用保守暂停。
 
 详细设计见 [架构](docs/architecture.md)、[安全及扩展约定](docs/security.md) 和 [本次验证记录](docs/verification.md)。
@@ -79,3 +82,8 @@ Python 类、进程内权限判断和工作目录都不等同于系统安全边�
 Harness、Loop、Runtime、工具网关和存储已分离。核心通过 RunStore 接口支持替换存储，模型只收到不含执行器和校验函数的工具描述。
 python manage.py test 同时检查依赖方向、循环依赖、执行时授权、数据副本和事务失败恢复。
 这些是代码架构与状态隔离，不等同于操作系统级安全沙箱。导入路径及恢复 API 调整见 docs/architecture.md。
+
+## 本地 Chatbox
+
+运行 `python manage.py chat --open`，打开 http://127.0.0.1:8765。支持会话列表、连续对话、历史恢复、停止回复和移动端布局。
+当前使用明确标注的离线演示模型。模块设计、数据目录和安全边界见 [聊天界面](docs/chat.md)。

@@ -18,6 +18,10 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="Run offline mock model; no business tools")
     demo.add_argument("--prompt", default="Check the framework")
+    web = commands.add_parser("chat", help="Open local chat UI with offline mock model")
+    web.add_argument("--port", type=int, default=8765)
+    web.add_argument("--data-dir", default=".runtime/chat")
+    web.add_argument("--open", action="store_true", dest="open_browser")
     validate = commands.add_parser("validate-plugin", help="Validate metadata only; never load code")
     validate.add_argument("manifest")
     for name in ("inspect", "events"):
@@ -31,6 +35,15 @@ def main() -> None:
         except ManifestError as error:
             parser.error(str(error))
         print(json.dumps(manifest.to_dict(), ensure_ascii=False, indent=2))
+        return
+    if args.command == "chat":
+        from .web.server import serve
+        if not 0 <= args.port <= 65535:
+            parser.error("port must be between 0 and 65535")
+        try:
+            serve(args.data_dir, args.port, args.open_browser)
+        except (OSError, RuntimeError) as error:
+            parser.error(str(error))
         return
     store = SQLiteStore(args.db)
     if args.command == "demo":

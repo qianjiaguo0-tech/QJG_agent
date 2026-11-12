@@ -11,12 +11,14 @@ ALLOWED = {
     "contracts": {"policy"},
     "loop": {"contracts", "errors", "serialization"},
     "execution": {"contracts", "errors", "policy", "serialization", "execution"},
-    "runtime": {"contracts", "errors", "policy", "runtime"},
+    "runtime": {"contracts", "errors", "policy", "serialization", "runtime"},
     "storage": {"errors", "serialization", "storage"},
     "adapters": {"contracts", "adapters"},
     "plugins": {"plugins"},
     "harness": {"contracts", "policy", "loop", "execution", "runtime"},
-    "cli": {"__init__", "adapters", "plugins", "harness", "storage"},
+    "cli": {"__init__", "adapters", "plugins", "harness", "storage", "web"},
+    "chat": {"chat", "errors"},
+    "web": {"web", "chat", "adapters", "harness", "storage", "errors"},
 }
 
 
@@ -70,6 +72,8 @@ class ArchitectureTests(unittest.TestCase):
             ("personal_agent.storage.sqlite", "from ..runtime.lifecycle import RunLifecycle"),
             ("personal_agent.plugins.example", "from ..execution.gateway import ToolGateway"),
             ("personal_agent.loop", "import subprocess"),
+            ("personal_agent.chat.service", "from ..web.server import serve"),
+            ("personal_agent.chat.service", "from ..storage.chat_sqlite import SQLiteChatStore"),
         ):
             with self.subTest(module=module):
                 self.assertTrue(violations(source, module))
