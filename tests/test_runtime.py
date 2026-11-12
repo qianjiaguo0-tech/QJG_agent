@@ -5,8 +5,10 @@ import unittest
 
 from personal_agent.contracts import ToolCall, ToolSpec, Turn
 from personal_agent.policy import RunPolicy
-from personal_agent.runtime import Harness
-from personal_agent.store import Conflict, SQLiteStore
+from personal_agent.harness import Harness
+from personal_agent.errors import Conflict
+from personal_agent.storage.sqlite import SQLiteStore
+from personal_agent.runtime.lifecycle import RunLifecycle
 
 
 def validate(arguments):
@@ -57,6 +59,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.store = SQLiteStore(Path(self.temp.name) / "runs.db")
+        self.lifecycle = RunLifecycle(self.store)
 
     def harness(self, model, executor=None):
         return Harness(model, self.store, [SPEC], {"fixture": executor} if executor else {})
@@ -112,8 +115,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Conflict):
             await harness.run(run_id)
         with self.assertRaises(Conflict):
-            self.store.resolve(run_id, "wrong-operation", "verified")
-        self.store.resolve(run_id, result["pending"]["operation_id"], "Verified successful externally")
+            self.lifecycle.resolve(run_id, "wrong-operation", "verified")
+        self.lifecycle.resolve(run_id, result["pending"]["operation_id"], "Verified successful externally")
         resumed = self.harness(ScriptModel(Turn(answer="done")), executor)
         self.assertEqual((await resumed.run(run_id))["status"], "completed")
         self.assertEqual(len(executor.calls), 1)
@@ -186,7 +189,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["messages"][0]["content"], "original")
 
     def test_stale_snapshot_cannot_overwrite_state(self):
-        run = self.store.create("test", RunPolicy())
+        run = self.store.load(self.lifecycle.create("test", RunPolicy()))
         stale = self.store.load(run["id"])
         self.store.save(run, "changed")
         with self.assertRaises(Conflict):
@@ -195,10 +198,10 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     def test_orphaned_runs_recover_conservatively(self):
         for pending, status in ((None, "ready"), ({"operation_id": "op"}, "needs_review")):
-            run = self.store.create("test", RunPolicy())
+            run = self.store.load(self.lifecycle.create("test", RunPolicy()))
             run.update(status="running", pending=pending)
             self.store.save(run, "simulated_crash")
-            self.assertEqual(self.store.recover(run["id"])["status"], status)
+            self.assertEqual(self.lifecycle.recover(run["id"])["status"], status)
 
     def test_policy_and_turn_validation(self):
         for arguments in ({"max_steps": 0}, {"max_steps": True}, {"tool_timeout_seconds": float("nan")}):

@@ -41,8 +41,14 @@ python manage.py events <run_id>
 src/personal_agent/
   contracts.py       模型、工具、执行器、记忆和沙箱接口
   policy.py          每个任务的权限和运行限额
-  runtime.py         Harness 与 Agent Loop
-  store.py           SQLite 快照、事件及恢复
+  harness.py         组件组装与应用门面
+  loop.py            Agent 决策循环（仅依赖接口）
+  runtime/           任务生命周期、状态迁移、取消及恢复
+  execution/         工具网关、执行时授权与执行器调度
+  storage/           SQLite 事务和持久化适配器
+  errors.py          公共异常
+  serialization.py   JSON 编解码约定
+  plugins/           静态清单与兼容性校验
   adapters/mock.py   离线模型替身
   cli.py             框架诊断命令
 tests/               权限、故障、取消、持久化及恢复测试
@@ -67,3 +73,9 @@ Python 类、进程内权限判断和工作目录都不等同于系统安全边�
 
 已支持 plugin.json 的静态校验。运行 python manage.py validate-plugin examples/plugins/example/plugin.json。
 详细格式和边界见 [插件清单](docs/plugin-manifest.md)。校验不会加载插件或授予权限。
+
+## 模块边界验证
+
+Harness、Loop、Runtime、工具网关和存储已分离。核心通过 RunStore 接口支持替换存储，模型只收到不含执行器和校验函数的工具描述。
+python manage.py test 同时检查依赖方向、循环依赖、执行时授权、数据副本和事务失败恢复。
+这些是代码架构与状态隔离，不等同于操作系统级安全沙箱。导入路径及恢复 API 调整见 docs/architecture.md。

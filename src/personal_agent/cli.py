@@ -8,8 +8,8 @@ import platform
 from . import __version__
 from .adapters.mock import MockModel
 from .plugins.manifest import ManifestError, load_manifest
-from .runtime import Harness
-from .store import SQLiteStore
+from .harness import Harness
+from .storage.sqlite import SQLiteStore
 
 
 def main() -> None:

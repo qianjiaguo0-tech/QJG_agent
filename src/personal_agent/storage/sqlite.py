@@ -5,23 +5,14 @@ Not tamper-proof, encrypted, or a distributed scheduler. One run has one writer.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import asdict
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
 from typing import Any, Iterator
-from uuid import uuid4
 
-from .policy import RunPolicy
-
-
-class Conflict(RuntimeError):
-    pass
-
-
-def encode(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+from ..errors import Conflict
+from ..serialization import encode
 
 
 class SQLiteStore:
@@ -54,20 +45,13 @@ class SQLiteStore:
         finally:
             db.close()
 
-    def create(self, prompt: str, policy: RunPolicy) -> dict[str, Any]:
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise ValueError("Prompt must be non-empty text")
-        if len(prompt) > policy.max_message_chars:
-            raise ValueError("Prompt exceeds message limit")
-        run = {
-            "id": uuid4().hex, "version": 0, "status": "ready", "steps": 0,
-            "policy": asdict(policy), "messages": [{"role": "user", "content": prompt}],
-            "pending": None, "answer": None,
-        }
+    def insert(self, run: dict[str, Any], kind: str) -> None:
         with self._connection() as db:
-            db.execute("INSERT INTO runs VALUES (?, ?, ?)", (run["id"], 0, encode(run)))
-            self._event(db, run, "created", {})
-        return run
+            try:
+                db.execute("INSERT INTO runs VALUES (?, ?, ?)", (run["id"], run["version"], encode(run)))
+            except sqlite3.IntegrityError:
+                raise Conflict("Task already exists") from None
+            self._event(db, run, kind, {})
 
     def load(self, run_id: str) -> dict[str, Any]:
         with self._connection() as db:
@@ -103,33 +87,3 @@ class SQLiteStore:
                 (run_id,),
             ).fetchall()
         return [dict(version=v, at=at, kind=k, data=json.loads(d)) for v, at, k, d in rows]
-
-    def recover(self, run_id: str) -> dict[str, Any]:
-        """Operator only: original worker MUST be stopped before this is called."""
-        run = self.load(run_id)
-        if run["status"] != "running":
-            raise Conflict("Only an orphaned running task can be recovered")
-        run["status"] = "needs_review" if run["pending"] else "ready"
-        self.save(run, "operator_recovered")
-        return run
-
-    def resolve(self, run_id: str, operation_id: str, observed_result: str) -> dict[str, Any]:
-        """Record externally verified outcome. This never reissues the operation."""
-        run = self.load(run_id)
-        pending = run["pending"]
-        if run["status"] != "needs_review" or not pending:
-            raise Conflict("Run has no uncertain operation")
-        if pending["operation_id"] != operation_id:
-            raise Conflict("Operation ID does not match")
-        if not isinstance(observed_result, str) or not observed_result.strip():
-            raise ValueError("Provide the verified outcome")
-        policy = RunPolicy(**run["policy"])
-        if len(observed_result) > policy.max_message_chars:
-            raise ValueError("Outcome exceeds message limit")
-        run["messages"].append({
-            "role": "tool", "operation_id": operation_id, "content": observed_result,
-        })
-        run["pending"] = None
-        run["status"] = "ready"
-        self.save(run, "operator_resolved", {"operation_id": operation_id})
-        return run

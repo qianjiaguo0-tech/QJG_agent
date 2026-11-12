@@ -14,6 +14,7 @@ class RunPolicy:
     max_context_chars: int = 128_000
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "allowed_tools", tuple(self.allowed_tools))
         for value in (self.max_steps, self.max_message_chars, self.max_context_chars):
             if type(value) is not int or value <= 0:
                 raise ValueError("Limits must be positive integers")
