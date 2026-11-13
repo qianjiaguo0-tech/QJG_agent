@@ -8,6 +8,16 @@
     <script src="/app.js" defer></script>
   </head>
   <body>
+    <dialog id="novel-dialog">
+      <form id="novel-form">
+        <h2>开始一本小说</h2>
+        <label>书名<input id="novel-title" required maxlength="80" placeholder="可以先填暂定名"></label>
+        <label>创作设定<textarea id="novel-input" required maxlength="4000" rows="7" placeholder="题材、主角、世界背景、核心冲突、叙事视角、风格和预计篇幅…"></textarea></label>
+        <p>设定和创作记录保存在本机。创建不会调用模型；点击发送后才生成。</p>
+        <div><button type="button" id="novel-close">取消</button><button type="submit" id="novel-create">创建小说</button></div>
+        <p id="novel-error" role="alert"></p>
+      </form>
+    </dialog>
     <div class="app">
       <aside class="sidebar" id="sidebar">
         <a class="brand" href="/" aria-label="QJG 首页"
@@ -17,6 +27,7 @@
         <button id="new-chat" class="new-chat">
           <span>＋</span> 新建会话 <kbd>NEW</kbd>
         </button>
+        <button id="new-novel" class="new-chat">＋ 新建小说</button>
         <div class="section-label">
           你的会话 <span id="conversation-count">0</span>
         </div>
@@ -58,6 +69,17 @@
           <span id="notice-text"></span
           ><button id="dismiss-notice" aria-label="关闭通知">×</button>
         </div>
+        <section id="novel-tools" class="novel-tools" hidden>
+          <details><summary>小说设定</summary><p id="novel-brief"></p></details>
+          <div class="novel-actions">
+            <button data-novel="请根据设定整理人物小传和世界观，列出核心冲突，控制在 1200 字以内。">人物与设定</button>
+            <button data-novel="请结合已确认的设定，生成 8 章故事大纲，每章写出目标、冲突、转折与悬念。">生成大纲</button>
+            <button data-novel="请按已确认的大纲写第一章正文，约 1500 字；只输出章节标题和正文。">写第一章</button>
+            <button data-novel="请承接最近一章，续写下一章，约 1500 字，保持人物和时间线一致，只输出章节标题和正文。">续写下一章</button>
+            <button data-novel="请检查已有正文的人物、时间线、伏笔与设定是否冲突，列出具体位置和修改建议，暂不改写。">一致性检查</button>
+            <button id="export-novel">导出创作记录</button>
+          </div>
+        </section>
         <div class="chat-scroll" id="chat-scroll">
           <section class="welcome" id="welcome">
             <div class="welcome-symbol" aria-hidden="true">✳</div>

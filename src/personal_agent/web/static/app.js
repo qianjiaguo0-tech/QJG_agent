@@ -61,6 +61,10 @@ function updateControls() {
   $("send").disabled =
     state.sending || !state.token || !$("message-input").value.trim();
   $("new-chat").disabled = state.sending || !state.token;
+  $("new-novel").disabled = state.sending || !state.token;
+  for (const button of document.querySelectorAll("[data-novel]"))
+    button.disabled = busy || state.sending;
+  $("export-novel").disabled = busy || !state.conversation;
 }
 function renderList(conversations) {
   $("conversation-count").textContent = conversations.length;
@@ -84,7 +88,7 @@ function renderList(conversations) {
     icon.textContent = "◷";
     const title = document.createElement("span");
     title.className = "title";
-    title.textContent = c.title;
+    title.textContent = (c.mode === "novel" ? "书 · " : "") + c.title;
     button.append(icon, title);
     if (c.active_message_id) {
       const dot = document.createElement("span");
@@ -114,6 +118,9 @@ const statuses = {
 function renderConversation(conversation) {
   if (conversation.id !== state.selected) return;
   state.conversation = conversation;
+  $("novel-tools").hidden = conversation.mode !== "novel";
+  $("novel-brief").textContent = conversation.brief || "";
+  $("message-input").maxLength = conversation.mode === "novel" ? 24000 : 32000;
   $("chat-title").textContent = conversation.title;
   const signature = JSON.stringify(conversation.messages);
   if (signature !== state.rendered) {
@@ -183,6 +190,7 @@ async function selectConversation(id) {
     state.drafts.set(state.selected, $("message-input").value);
   state.selected = id;
   state.conversation = null;
+  $("novel-tools").hidden = true;
   state.rendered = "";
   localStorage.setItem("qjg.selected", id);
   $("message-input").value = state.drafts.get(id) || "";
@@ -331,3 +339,45 @@ async function boot() {
 }
 boot();
 setInterval(poll, 700);
+
+$("new-novel").onclick = () => { closeMenu(); $("novel-dialog").showModal(); };
+$("novel-close").onclick = () => $("novel-dialog").close();
+$("novel-form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("novel-create").disabled = true;
+  $("novel-error").textContent = "";
+  try {
+    const result = await api("/api/conversations", {method:"POST", body:JSON.stringify({
+      mode:"novel", title:$("novel-title").value.trim(), brief:$("novel-input").value.trim()
+    })});
+    $("novel-dialog").close();
+    $("novel-form").reset();
+    await selectConversation(result.id);
+    $("message-input").placeholder = "选择创作步骤，或直接描述你想写的内容…";
+  } catch (error) { $("novel-error").textContent = error.message; }
+  finally { $("novel-create").disabled = false; }
+};
+for (const button of document.querySelectorAll("[data-novel]")) {
+  button.onclick = () => {
+    if ($("message-input").value.trim()) {
+      notice("请先发送或清空现有草稿，再选择创作步骤。");
+      return;
+    }
+    $("message-input").value = button.dataset.novel;
+    resizeInput();
+    $("message-input").focus();
+  };
+}
+$("export-novel").onclick = () => {
+  const c = state.conversation;
+  if (!c || c.mode !== "novel") return;
+  const text = "# " + c.title + "\n\n## 初始设定\n\n" + c.brief +
+    "\n\n## 创作记录（包含提问、大纲、正文和修订版本）\n\n" +
+    c.messages.filter(m => m.status === "completed").map(m =>
+      "### " + (m.role === "user" ? "创作要求" : "生成内容") + "\n\n" + m.content
+    ).join("\n\n---\n\n");
+  const url = URL.createObjectURL(new Blob([text], {type:"text/markdown;charset=utf-8"}));
+  const a = document.createElement("a");
+  a.href = url; a.download = "novel-" + c.id + ".md"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};

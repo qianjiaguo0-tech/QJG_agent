@@ -6,6 +6,7 @@ from typing import Any
 
 from .contracts import ChatAgent, ChatStore
 from ..errors import MODEL_ERRORS
+from ..novel import prepare_prompt, validate_project
 
 
 class ChatService:
@@ -17,8 +18,9 @@ class ChatService:
         # The web composition root holds an exclusive data-directory lock.
         self._store.interrupt_pending()
 
-    async def create(self) -> dict[str, Any]:
-        return self._store.create_conversation()
+    async def create(self, mode="chat", brief="", title="新会话") -> dict[str, Any]:
+        validate_project(mode, brief, title)
+        return self._store.create_conversation(mode, brief.strip(), title.strip())
 
     async def list(self) -> list[dict[str, Any]]:
         return self._store.list_conversations()
@@ -31,6 +33,9 @@ class ChatService:
             raise ValueError("消息不能为空，且不能超过 32000 个字符")
         if not isinstance(request_id, str) or not re.fullmatch(r"[a-f0-9-]{32,36}", request_id):
             raise ValueError("无效的请求编号")
+        conversation = self._store.conversation(conversation_id)
+        if conversation["mode"] == "novel" and len(content) > 24000:
+            raise ValueError("小说单次输入最多 24000 字符")
         message_id, created = self._store.enqueue(conversation_id, content.strip(), request_id)
         if created:
             task = asyncio.create_task(self._reply(conversation_id, message_id))
@@ -48,6 +53,8 @@ class ChatService:
                 {"role": m["role"], "content": m["content"]}
                 for m in preceding[:-1] if m["status"] == "completed"
             ]
+            if conversation["mode"] == "novel":
+                prompt = prepare_prompt(conversation["brief"], prompt)
             run_id = self._agent.create(prompt, history=history)
             self._store.attach_run(message_id, run_id)
             result = await self._agent.run(run_id)

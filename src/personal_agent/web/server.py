@@ -113,7 +113,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("请求必须为 JSON 对象")
             service = self.server.service
             if path == "/api/conversations":
-                result = self.server.call(service.create() if mutation else service.list())
+                result = self.server.call(service.create(body.get("mode", "chat"), body.get("brief", ""), body.get("title", "新会话")) if mutation else service.list())
                 self.send_data(201 if mutation else 200, result)
                 return
             parts = path.strip("/").split("/")

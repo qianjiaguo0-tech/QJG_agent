@@ -703,3 +703,14 @@ textarea::placeholder {
     font-size: 10px;
   }
 }
+
+.novel-tools { padding: 12px 24px; border-bottom: 1px solid #ddd; background: #f5f6ef; }
+.novel-tools p { white-space: pre-wrap; max-height: 160px; overflow: auto; }
+.novel-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.novel-actions button, #novel-form button { border: 1px solid #bbc9bf; border-radius: 8px; padding: 8px 12px; background: white; color: #234d3b; cursor: pointer; }
+#novel-dialog { width: min(540px, 92vw); max-height: 90vh; overflow: auto; border: 1px solid #bbc9bf; border-radius: 16px; padding: 24px; }
+#novel-dialog::backdrop { background: #10282088; }
+#novel-form label { display: block; margin: 16px 0; }
+#novel-form input, #novel-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px; font: inherit; border: 1px solid #bbc9bf; border-radius: 8px; }
+#novel-form p { font-size: 13px; color: #66736b; }
+#novel-error { color: #a33434 !important; }

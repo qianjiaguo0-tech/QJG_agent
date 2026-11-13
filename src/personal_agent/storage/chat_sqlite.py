@@ -36,6 +36,12 @@ class SQLiteChatStore:
                 );
             """)
 
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(conversations)")}
+            if "mode" not in columns:
+                db.execute("ALTER TABLE conversations ADD COLUMN mode TEXT NOT NULL DEFAULT 'chat'")
+            if "brief" not in columns:
+                db.execute("ALTER TABLE conversations ADD COLUMN brief TEXT NOT NULL DEFAULT ''")
+
     @contextmanager
     def connection(self):
         db = sqlite3.connect(self.path, timeout=5)
@@ -47,11 +53,11 @@ class SQLiteChatStore:
         finally:
             db.close()
 
-    def create_conversation(self):
+    def create_conversation(self, mode='chat', brief='', title='新会话'):
         identifier, timestamp = uuid4().hex, now()
         with self.connection() as db:
-            db.execute("INSERT INTO conversations VALUES (?,?,?,?,NULL)",
-                       (identifier, "新会话", timestamp, timestamp))
+            db.execute("INSERT INTO conversations(id,title,created_at,updated_at,mode,brief) VALUES (?,?,?,?,?,?)",
+                       (identifier, title, timestamp, timestamp, mode, brief))
         return self.conversation(identifier)
 
     def list_conversations(self):
@@ -99,7 +105,7 @@ class SQLiteChatStore:
                     (identifier, conversation_id, role, text, status, timestamp, request_id),
                 )
             first = db.execute("SELECT COUNT(*) FROM chat_messages WHERE conversation_id=?", (conversation_id,)).fetchone()[0] == 2
-            title = content.replace("\n", " ")[:36] if first else conversation["title"]
+            title = content.replace("\n", " ")[:36] if first and conversation["mode"] == "chat" else conversation["title"]
             db.execute("UPDATE conversations SET title=?, updated_at=?, active_message_id=? WHERE id=?",
                        (title, timestamp, assistant_id, conversation_id))
         return assistant_id, True

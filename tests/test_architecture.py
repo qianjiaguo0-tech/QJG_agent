@@ -17,7 +17,8 @@ ALLOWED = {
     "plugins": {"plugins"},
     "harness": {"contracts", "policy", "loop", "execution", "runtime"},
     "cli": {"__init__", "adapters", "plugins", "harness", "storage", "web"},
-    "chat": {"chat", "errors"},
+    "chat": {"chat", "errors", "novel"},
+    "novel": set(),
     "web": {"web", "chat", "adapters", "harness", "storage", "errors", "policy"},
 }
 
