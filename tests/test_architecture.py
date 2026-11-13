@@ -13,12 +13,12 @@ ALLOWED = {
     "execution": {"contracts", "errors", "policy", "serialization", "execution"},
     "runtime": {"contracts", "errors", "policy", "serialization", "runtime"},
     "storage": {"errors", "serialization", "storage"},
-    "adapters": {"contracts", "adapters"},
+    "adapters": {"contracts", "adapters", "errors"},
     "plugins": {"plugins"},
     "harness": {"contracts", "policy", "loop", "execution", "runtime"},
     "cli": {"__init__", "adapters", "plugins", "harness", "storage", "web"},
     "chat": {"chat", "errors"},
-    "web": {"web", "chat", "adapters", "harness", "storage", "errors"},
+    "web": {"web", "chat", "adapters", "harness", "storage", "errors", "policy"},
 }
 
 
@@ -47,7 +47,7 @@ def violations(source, module, is_package=False):
         else:
             # Infrastructure access must stay outside the trusted decision/runtime layers.
             if layer in {"contracts", "policy", "loop", "runtime", "harness"} and dependency.split(".")[0] in {
-                "sqlite3", "subprocess", "socket", "urllib", "importlib",
+                "sqlite3", "subprocess", "socket", "urllib", "importlib", "httpx", "requests",
             }:
                 found.append(dependency)
             continue

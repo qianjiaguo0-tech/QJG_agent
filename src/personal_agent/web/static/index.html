@@ -51,8 +51,7 @@
             <h1 id="chat-title">新会话</h1>
           </div>
           <div class="mode">
-            <span class="status-dot"></span>离线演示
-            <span class="mode-short">· MockModel</span>
+            <span class="status-dot"></span><span id="model-label">连接中</span>
           </div>
         </header>
         <div id="notice" class="notice" role="alert" hidden>
@@ -79,8 +78,8 @@
                 ><small>了解现在可以做什么</small><span class="arrow">↗</span>
               </button>
             </div>
-            <div class="demo-note">
-              <span>◌</span> 当前使用演示回复，尚未连接真实 AI 模型。
+            <div class="demo-note" id="model-note">
+              <span>◌</span> 正在读取模型配置…
             </div>
           </section>
           <section

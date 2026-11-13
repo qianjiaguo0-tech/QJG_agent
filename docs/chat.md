@@ -12,7 +12,7 @@ python manage.py chat --open
 --data-dir .runtime/chat 更改本地数据目录。同一数据目录只允许一个服务进程。
 前台运行时按 Ctrl+C 正常退出。
 
-本版使用 ChatMockModel：回复明确标注演示，不连接任何云端模型，不执行工具。
+支持 --provider auto/mock/deepseek。auto 在存在 DEEPSEEK_API_KEY 时选择 deepseek-v4-pro，否则离线演示。真实模式将当前会话发往 DeepSeek，仍不执行工具；密钥配置见 README。
 支持新建/切换会话、消息发送、连续上下文、复制回复、取消、
 刷新后恢复历史、会话内草稿，以及窄屏侧栏。
 当前为轮询状态和完整回复，不提供逐 token 流式输出或 Markdown/HTML 渲染。

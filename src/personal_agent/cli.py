@@ -18,7 +18,8 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="Run offline mock model; no business tools")
     demo.add_argument("--prompt", default="Check the framework")
-    web = commands.add_parser("chat", help="Open local chat UI with offline mock model")
+    web = commands.add_parser("chat", help="Open local chat UI")
+    web.add_argument("--provider", choices=("auto", "mock", "deepseek"), default="auto")
     web.add_argument("--port", type=int, default=8765)
     web.add_argument("--data-dir", default=".runtime/chat")
     web.add_argument("--open", action="store_true", dest="open_browser")
@@ -41,8 +42,8 @@ def main() -> None:
         if not 0 <= args.port <= 65535:
             parser.error("port must be between 0 and 65535")
         try:
-            serve(args.data_dir, args.port, args.open_browser)
-        except (OSError, RuntimeError) as error:
+            serve(args.data_dir, args.port, args.open_browser, args.provider)
+        except (OSError, RuntimeError, ValueError) as error:
             parser.error(str(error))
         return
     store = SQLiteStore(args.db)

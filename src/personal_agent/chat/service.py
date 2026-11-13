@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from .contracts import ChatAgent, ChatStore
+from ..errors import MODEL_ERRORS
 
 
 class ChatService:
@@ -51,7 +52,7 @@ class ChatService:
             self._store.attach_run(message_id, run_id)
             result = await self._agent.run(run_id)
             status = result["status"]
-            content = result.get("answer") or {
+            content = result.get("answer") or MODEL_ERRORS.get(result.get("error_code")) or {
                 "cancelled": "已停止回复。",
                 "exhausted": "本次会话已达到运行或上下文限额，请新建会话。",
                 "blocked": "当前操作未获授权。",

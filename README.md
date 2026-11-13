@@ -3,7 +3,7 @@
 个人专属智能体的运行内核。当前版本搭建框架，不实现剪辑、直播、发布、赚钱等业务功能。
 
 采用 **轻量 Harness + Agent Loop + 可替换适配器**，运行时只依赖 Python 3.10+ 标准库。
-没有接入真实模型，不调用外部网络服务，不自动读取个人资料，也不会执行 shell。本地聊天界面通过本机回环 HTTP 工作。
+支持可选 DeepSeek V4 Pro 接入；不自动读取个人资料，也不会执行 shell。本地聊天界面通过本机回环 HTTP 工作。
 
 ## 运行
 
@@ -86,4 +86,21 @@ python manage.py test 同时检查依赖方向、循环依赖、执行时授权�
 ## 本地 Chatbox
 
 运行 `python manage.py chat --open`，打开 http://127.0.0.1:8765。支持会话列表、连续对话、历史恢复、停止回复和移动端布局。
-当前使用明确标注的离线演示模型。模块设计、数据目录和安全边界见 [聊天界面](docs/chat.md)。
+默认 auto：存在 DEEPSEEK_API_KEY 时使用 DeepSeek，否则使用明确标注的离线演示模型。模块设计、数据目录和安全边界见 [聊天界面](docs/chat.md)。
+
+## DeepSeek V4 Pro
+
+先安装可选依赖：python -m pip install -e ".[deepseek]"。
+在 Windows 的“编辑账户的环境变量”中配置用户变量 DEEPSEEK_API_KEY，值为官方 API Key。
+重新打开终端后，在 E:\QJG_agent 运行：
+
+    python manage.py chat --provider deepseek --open
+
+已有服务须先停止；可用 --port 8767 启动另一个端口（同时指定不同 --data-dir）。
+密钥只从后端环境读取；不会自动读取 .env，也不需要把密钥写入代码。
+聊天会将当前会话上下文发往 https://api.deepseek.com/chat/completions。
+当前为文字聊天、非思考模式、完整回复，单次最多 4096 输出 token，120 秒超时。
+停止会关闭本地请求，不能保证远端立即停止计费。不会自动重试付费请求。
+--provider mock 可强制使用离线演示。
+
+官方模型名称及接口：https://api-docs.deepseek.com/

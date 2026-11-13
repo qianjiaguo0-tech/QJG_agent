@@ -33,6 +33,10 @@ async function api(path, options = {}, retry = true) {
   if (response.status === 403 && retry && options.method) {
     const config = await api("/api/bootstrap", {}, false);
     state.token = config.token;
+    $("model-label").textContent = config.mode === "mock" ? "离线演示" : config.model;
+    $("model-note").textContent = config.mode === "mock"
+      ? "当前使用演示回复，尚未连接真实 AI 模型。"
+      : "已配置 DeepSeek V4 Pro · 发送时，当前会话内容将提交至 DeepSeek。";
     return api(path, options, false);
   }
   if (!response.ok) throw new Error(data.error || "请求失败");
@@ -142,14 +146,14 @@ function renderConversation(conversation) {
       head.append(avatar, name, time);
       const content = document.createElement("div");
       content.className = "message-text";
-      content.textContent = pending ? "正在生成演示回复" : message.content;
+      content.textContent = pending ? "正在生成回复…" : message.content;
       article.append(head, content);
       if (message.role === "assistant") {
         const tools = document.createElement("div");
         tools.className = "message-tools";
         const status = document.createElement("span");
         status.className = "message-state";
-        status.textContent = statuses[message.status] || "离线演示回复";
+        status.textContent = statuses[message.status] || "已完成";
         tools.append(status);
         if (message.content) {
           const copy = document.createElement("button");
@@ -307,6 +311,10 @@ async function boot() {
   try {
     const config = await api("/api/bootstrap");
     state.token = config.token;
+    $("model-label").textContent = config.mode === "mock" ? "离线演示" : config.model;
+    $("model-note").textContent = config.mode === "mock"
+      ? "当前使用演示回复，尚未连接真实 AI 模型。"
+      : "已配置 DeepSeek V4 Pro · 发送时，当前会话内容将提交至 DeepSeek。";
     const conversations = await api("/api/conversations");
     renderList(conversations);
     const previous = localStorage.getItem("qjg.selected");

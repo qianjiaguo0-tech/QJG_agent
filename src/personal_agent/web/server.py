@@ -11,13 +11,12 @@ from threading import Thread
 from urllib.parse import urlsplit
 import webbrowser
 
-from ..adapters.chat_mock import ChatMockModel
 from ..chat.service import ChatService
 from ..errors import Conflict
-from ..harness import Harness
 from ..storage.chat_sqlite import SQLiteChatStore
 from ..storage.sqlite import SQLiteStore
 from .lock import DirectoryLock
+from .backend import make_backend
 
 STATIC = Path(__file__).parent / "static"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -28,8 +27,9 @@ class ChatHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, port, service, loop):
+    def __init__(self, port, service, loop, public=None):
         self.service, self.loop = service, loop
+        self.public = public or {"mode": "mock", "model": "离线演示"}
         self.token = secrets.token_urlsafe(32)
         super().__init__(("127.0.0.1", port), Handler)
 
@@ -94,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_data(200, (STATIC / filename).read_bytes(), mime)
                 return
             if not mutation and path == "/api/bootstrap":
-                self.send_data(200, {"token": self.server.token, "mode": "mock", "model": "离线演示"})
+                self.send_data(200, {"token": self.server.token, **self.server.public})
                 return
             body = {}
             if mutation:
@@ -143,23 +143,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(500, {"error": "本地服务发生错误"})
 
 
-def serve(data_dir: str, port: int = 8765, open_browser: bool = False):
+def serve(data_dir: str, port: int = 8765, open_browser: bool = False, provider: str = "auto"):
     directory = Path(data_dir).resolve()
     directory.mkdir(parents=True, exist_ok=True)
     with DirectoryLock(directory / "chat.lock"):
         loop = asyncio.new_event_loop()
         thread = Thread(target=loop.run_forever, name="chat-runtime", daemon=True)
-        service = ChatService(
-            Harness(ChatMockModel(), SQLiteStore(directory / "runs.sqlite3")),
-            SQLiteChatStore(directory / "chat.sqlite3"),
-        )
+        backend = make_backend(SQLiteStore(directory / "runs.sqlite3"), provider)
+        service = ChatService(backend, SQLiteChatStore(directory / "chat.sqlite3"))
         server = None
         try:
-            server = ChatHTTPServer(port, service, loop)
+            server = ChatHTTPServer(port, service, loop, backend.public)
             thread.start()
             server.call(service.start())
             url = f"http://127.0.0.1:{server.server_address[1]}"
-            print(f"QJG Chat: {url} | offline demo | Ctrl+C to stop", flush=True)
+            print(f"QJG Chat: {url} | {backend.public['model']} | Ctrl+C to stop", flush=True)
             if open_browser:
                 webbrowser.open(url)
             server.serve_forever(poll_interval=0.2)
