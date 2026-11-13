@@ -104,3 +104,6 @@ python manage.py test 同时检查依赖方向、循环依赖、执行时授权�
 --provider mock 可强制使用离线演示。
 
 官方模型名称及接口：https://api-docs.deepseek.com/
+
+## 小说创作
+聊天页点击“新建小说”，填写书名与设定，支持大纲、正文、续写、一致性检查和 Markdown 创作记录导出。使用方法与限制见 [小说创作](docs/novel.md)。
