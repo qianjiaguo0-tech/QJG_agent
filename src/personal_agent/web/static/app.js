@@ -2,6 +2,9 @@
 const $ = (id) => document.getElementById(id);
 const state = {
   token: null,
+  features: [],
+  creatingFeature: null,
+  renderedFeature: null,
   selected: null,
   conversation: null,
   sending: false,
@@ -33,10 +36,11 @@ async function api(path, options = {}, retry = true) {
   if (response.status === 403 && retry && options.method) {
     const config = await api("/api/bootstrap", {}, false);
     state.token = config.token;
+    configureFeatures(config.features || []);
     $("model-label").textContent = config.mode === "mock" ? "离线演示" : config.model;
     $("model-note").textContent = config.mode === "mock"
       ? "当前使用演示回复，尚未连接真实 AI 模型。"
-      : "已配置 DeepSeek V4 Pro · 发送时，当前会话内容将提交至 DeepSeek。";
+      : "当前模型："+config.model+"。发送内容将提交给配置的模型服务。";
     return api(path, options, false);
   }
   if (!response.ok) throw new Error(data.error || "请求失败");
@@ -51,7 +55,7 @@ function resizeInput() {
   input.style.height = "auto";
   input.style.height = Math.min(input.scrollHeight, 170) + "px";
   $("char-count").textContent =
-    input.value.length > 1000 ? input.value.length + " / 32000" : "";
+    input.value.length > 1000 ? input.value.length + " / " + input.maxLength : "";
   updateControls();
 }
 function updateControls() {
@@ -59,12 +63,12 @@ function updateControls() {
   $("send").hidden = busy;
   $("stop").hidden = !busy;
   $("send").disabled =
-    state.sending || !state.token || !$("message-input").value.trim();
-  $("new-chat").disabled = state.sending || !state.token;
-  $("new-novel").disabled = state.sending || !state.token;
-  for (const button of document.querySelectorAll("[data-novel]"))
+    state.sending || !state.token || !$("message-input").value.trim() ||
+    (state.selected ? !state.features.some(f=>f.id===state.conversation?.mode) : !state.features.some(f=>!f.creation_form));
+  for (const b of document.querySelectorAll("[data-launch-feature]")) b.disabled=state.sending || !state.token;
+  for (const button of document.querySelectorAll("[data-feature]"))
     button.disabled = busy || state.sending;
-  $("export-novel").disabled = busy || !state.conversation;
+  $("export-feature").disabled = busy || !state.conversation;
 }
 function renderList(conversations) {
   $("conversation-count").textContent = conversations.length;
@@ -88,7 +92,7 @@ function renderList(conversations) {
     icon.textContent = "◷";
     const title = document.createElement("span");
     title.className = "title";
-    title.textContent = (c.mode === "novel" ? "书 · " : "") + c.title;
+    title.textContent = (state.features.find(f=>f.id===c.mode)?.title || "未启用") + " · " + c.title;
     button.append(icon, title);
     if (c.active_message_id) {
       const dot = document.createElement("span");
@@ -118,11 +122,28 @@ const statuses = {
 function renderConversation(conversation) {
   if (conversation.id !== state.selected) return;
   state.conversation = conversation;
-  $("novel-tools").hidden = conversation.mode !== "novel";
-  $("novel-brief").textContent = conversation.brief || "";
-  $("message-input").maxLength = conversation.mode === "novel" ? 24000 : 32000;
+  const feature = state.features.find(f=>f.id===conversation.mode);
+  $("feature-tools").hidden = !feature || !(feature.workspace || feature.shortcuts.length || conversation.brief);
+  $("artifact-workspace").hidden = feature?.workspace !== "documents";
+  $("feature-brief").textContent = conversation.brief || "";
+  $("feature-limits").textContent = feature?.limits || "";
+  $("message-input").maxLength = feature?.max_input || 32000;
+  if (state.renderedFeature !== conversation.mode) {
+    state.renderedFeature = conversation.mode;
+    $("feature-shortcuts").replaceChildren();
+    for (const shortcut of feature?.shortcuts || []) {
+      const button=document.createElement("button");
+      button.dataset.feature=shortcut.prompt;
+      button.textContent=shortcut.label;
+      button.onclick=()=>{
+        if ($("message-input").value.trim()) { notice("请先发送或清空现有草稿。"); return; }
+        $("message-input").value=shortcut.prompt;resizeInput();$("message-input").focus();
+      };
+      $("feature-shortcuts").append(button);
+    }
+  }
   $("chat-title").textContent = conversation.title;
-  if (conversation.mode === "novel") refreshWorkspace(conversation.id);
+  if (feature?.workspace === "documents") refreshWorkspace(conversation.id);
   const signature = JSON.stringify(conversation.messages);
   if (signature !== state.rendered) {
     const scroll = $("chat-scroll");
@@ -191,7 +212,7 @@ async function selectConversation(id) {
     state.drafts.set(state.selected, $("message-input").value);
   state.selected = id;
   state.conversation = null;
-  $("novel-tools").hidden = true;
+  $("feature-tools").hidden = true;
   state.rendered = "";
   localStorage.setItem("qjg.selected", id);
   $("message-input").value = state.drafts.get(id) || "";
@@ -201,10 +222,10 @@ async function selectConversation(id) {
   renderConversation(result);
   await refreshList();
 }
-async function newConversation() {
+async function newConversation(mode = "chat") {
   const result = await api("/api/conversations", {
     method: "POST",
-    body: "{}",
+    body: JSON.stringify({mode}),
   });
   await selectConversation(result.id);
   $("message-input").focus();
@@ -220,7 +241,7 @@ async function send(event) {
   let id = state.selected;
   try {
     if (!id) {
-      const c = await api("/api/conversations", { method: "POST", body: "{}" });
+      const c = await api("/api/conversations", { method: "POST", body: JSON.stringify({mode:state.features.find(f=>!f.creation_form)?.id}) });
       id = c.id;
       state.selected = id;
       localStorage.setItem("qjg.selected", id);
@@ -289,8 +310,6 @@ $("message-input").addEventListener("keydown", (event) => {
     if (!$("send").disabled && !$("send").hidden) $("composer").requestSubmit();
   }
 });
-$("new-chat").onclick = () =>
-  newConversation().catch((error) => notice(error.message));
 $("stop").onclick = async () => {
   const id = state.selected;
   try {
@@ -320,10 +339,11 @@ async function boot() {
   try {
     const config = await api("/api/bootstrap");
     state.token = config.token;
+    configureFeatures(config.features || []);
     $("model-label").textContent = config.mode === "mock" ? "离线演示" : config.model;
     $("model-note").textContent = config.mode === "mock"
       ? "当前使用演示回复，尚未连接真实 AI 模型。"
-      : "已配置 DeepSeek V4 Pro · 发送时，当前会话内容将提交至 DeepSeek。";
+      : "当前模型："+config.model+"。发送内容将提交给配置的模型服务。";
     const conversations = await api("/api/conversations");
     renderList(conversations);
     const previous = localStorage.getItem("qjg.selected");
@@ -341,52 +361,60 @@ async function boot() {
 boot();
 setInterval(poll, 700);
 
-$("new-novel").onclick = () => { closeMenu(); $("novel-dialog").showModal(); };
-$("novel-close").onclick = () => $("novel-dialog").close();
-$("novel-form").onsubmit = async (event) => {
+function configureFeatures(features) {
+  state.features = features;
+  state.renderedFeature = null;
+  $("feature-launchers").replaceChildren();
+  for (const f of features) {
+    const button=document.createElement("button");
+    button.className="new-chat";button.dataset.launchFeature=f.id;
+    button.textContent="＋ "+f.create_label;
+    button.onclick=()=>{
+      if (!f.creation_form) { newConversation(f.id).catch(e=>notice(e.message));return; }
+      state.creatingFeature=f.id;
+      $("feature-heading").textContent=f.create_label;
+      $("feature-title-label").textContent=f.title+"名称";
+      $("feature-brief-label").textContent=f.brief_label;
+      $("feature-input").required=f.brief_required;
+      closeMenu();$("feature-dialog").showModal();
+    };
+    $("feature-launchers").append(button);
+  }
+}
+$("feature-close").onclick = () => $("feature-dialog").close();
+$("feature-form").onsubmit = async (event) => {
   event.preventDefault();
-  $("novel-create").disabled = true;
-  $("novel-error").textContent = "";
+  $("feature-create").disabled = true;
+  $("feature-error").textContent = "";
   try {
     const result = await api("/api/conversations", {method:"POST", body:JSON.stringify({
-      mode:"novel", title:$("novel-title").value.trim(), brief:$("novel-input").value.trim()
+      mode:state.creatingFeature, title:$("feature-title").value.trim(), brief:$("feature-input").value.trim()
     })});
     await selectConversation(result.id);
-    $("novel-dialog").close();
-    $("novel-form").reset();
+    $("feature-dialog").close();
+    $("feature-form").reset();
     $("message-input").placeholder = "选择创作步骤，或直接描述你想写的内容…";
-  } catch (error) { $("novel-error").textContent = error.message; }
-  finally { $("novel-create").disabled = false; }
+  } catch (error) { $("feature-error").textContent = error.message; }
+  finally { $("feature-create").disabled = false; }
 };
-for (const button of document.querySelectorAll("[data-novel]")) {
-  button.onclick = () => {
-    if ($("message-input").value.trim()) {
-      notice("请先发送或清空现有草稿，再选择创作步骤。");
-      return;
-    }
-    $("message-input").value = button.dataset.novel;
-    resizeInput();
-    $("message-input").focus();
-  };
-}
-$("export-novel").onclick = () => {
+$("export-feature").onclick = () => {
   const c = state.conversation;
-  if (!c || c.mode !== "novel") return;
+  if (!c) return;
   const text = "# " + c.title + "\n\n## 初始设定\n\n" + c.brief +
-    "\n\n## 创作记录（包含提问、大纲、正文和修订版本）\n\n" +
+    "\n\n## 会话记录\n\n" +
     c.messages.filter(m => m.status === "completed").map(m =>
-      "### " + (m.role === "user" ? "创作要求" : "生成内容") + "\n\n" + m.content
+      "### " + (m.role === "user" ? "用户要求" : "生成内容") + "\n\n" + m.content
     ).join("\n\n---\n\n");
   const url = URL.createObjectURL(new Blob([text], {type:"text/markdown;charset=utf-8"}));
   const a = document.createElement("a");
-  a.href = url; a.download = "novel-" + c.id + ".md"; a.click();
+  a.href = url; a.download = "conversation-" + c.id + ".md"; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 let workspaceBusy = false;
 let workspaceSignature = "";
 let activeDocument = null;
-const phases = {ready:"准备",planning:"规划",writing:"写作",reviewing:"检查",revising:"修订",reviewed:"检查通过",review_failed:"草稿待修订，检查未通过",completed:"完成",failed:"失败",cancelled:"已停止",interrupted:"中断，可发送继续",exhausted:"达到限额",needs_review:"执行结果待核对",blocked:"被拦截"};
+const phases = {ready:"准备",planning:"规划",artifact:"写作",reviewing:"检查",revising:"修订",reviewed:"检查通过",review_failed:"草稿待修订，检查未通过",completed:"完成",failed:"失败",cancelled:"已停止",interrupted:"中断，可发送继续",exhausted:"达到限额",needs_review:"执行结果待核对",blocked:"被拦截"};
 async function refreshWorkspace(id) {
   if (workspaceBusy) return;
   workspaceBusy = true;
@@ -397,28 +425,28 @@ async function refreshWorkspace(id) {
     if (signature === workspaceSignature) return;
     workspaceSignature = signature;
     const task = w.tasks[0];
-    $("writing-status").textContent = !w.available ? "离线演示：作品工具未启用" :
-      task ? "当前任务：" + (phases[task.phase] || task.phase) : "尚无任务。发送创作目标后，智能体会规划并操作作品。";
-    $("writing-plan").textContent = task?.plan || "";
+    $("artifact-status").textContent = !w.available ? "离线演示：作品工具未启用" :
+      task ? "当前任务：" + (state.features.find(f=>f.id===state.conversation?.mode)?.phase_labels?.[task.phase] || phases[task.phase] || task.phase) : "尚无任务。发送创作目标后，智能体会规划并操作作品。";
+    $("artifact-plan").textContent = task?.plan || "";
     const review = task?.reviews.at(-1);
-    $("writing-review").textContent = review ?
+    $("artifact-review").textContent = review ?
       "检查：" + (review.passed ? "通过（模型判断）" : "未通过") + " · " +
       review.summary + " " + review.issues.join("；") : "";
-    $("writing-documents").replaceChildren();
+    $("artifact-documents").replaceChildren();
     for (const d of w.documents) {
       const b = document.createElement("button");
       b.textContent = d.name + " · 草稿 v" + d.revision + " · " + d.chars + "字" +
         (d.confirmed_revision ? " · 已确认 v" + d.confirmed_revision : "");
       b.onclick = () => openDocument(id,d.name,0,d.confirmed_revision).catch(e => notice(e.message));
-      $("writing-documents").append(b);
+      $("artifact-documents").append(b);
     }
   } catch (error) {
-    if (state.selected === id) $("writing-status").textContent = "作品状态暂不可用：" + error.message;
+    if (state.selected === id) $("artifact-status").textContent = "作品状态暂不可用：" + error.message;
   } finally { workspaceBusy=false; }
 }
 async function openDocument(project,name,revision=0,confirmed=0) {
-  const d = await api("/api/conversations/" + project + "/document",
-    {method:"POST",body:JSON.stringify({name,revision})});
+  const d = await api("/api/conversations/" + project + "/actions",
+    {method:"POST",body:JSON.stringify({action:"document",arguments:{name,revision}})});
   activeDocument = {...d, project, confirmed, latest:d.versions[0].revision};
   $("document-title").textContent = name;
   $("document-meta").textContent = "当前查看 v" + d.revision + "；最新草稿 v" +
@@ -447,8 +475,8 @@ $("document-version").onchange = () => {
 async function changeDocument(action) {
   const d=activeDocument;
   try {
-    await api("/api/conversations/" + d.project + "/" + action,{method:"POST",
-      body:JSON.stringify({name:d.name,expected_revision:d.latest,revision:d.revision})});
+    await api("/api/conversations/" + d.project + "/actions",{method:"POST",
+      body:JSON.stringify({action,arguments:{name:d.name,expected_revision:d.latest,revision:d.revision}})});
     $("document-dialog").close();
     workspaceSignature="";
     await refreshWorkspace(d.project);

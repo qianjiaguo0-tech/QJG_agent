@@ -19,14 +19,14 @@
       <button id="document-download">下载此版本</button>
       <button id="document-close">关闭</button>
     </dialog>
-    <dialog id="novel-dialog">
-      <form id="novel-form">
-        <h2>开始一本小说</h2>
-        <label>书名<input id="novel-title" required maxlength="80" placeholder="可以先填暂定名"></label>
-        <label>创作设定<textarea id="novel-input" required maxlength="4000" rows="7" placeholder="题材、主角、世界背景、核心冲突、叙事视角、风格和预计篇幅…"></textarea></label>
+    <dialog id="feature-dialog">
+      <form id="feature-form">
+        <h2 id="feature-heading">创建项目</h2>
+        <label><span id="feature-title-label">名称</span><input id="feature-title" required maxlength="80" placeholder="可以先填暂定名"></label>
+        <label><span id="feature-brief-label">背景信息</span><textarea id="feature-input" required maxlength="4000" rows="7" placeholder="填写目标、背景和约束…"></textarea></label>
         <p>设定和创作记录保存在本机。创建不会调用模型；点击发送后才生成。</p>
-        <div><button type="button" id="novel-close">取消</button><button type="submit" id="novel-create">创建小说</button></div>
-        <p id="novel-error" role="alert"></p>
+        <div><button type="button" id="feature-close">取消</button><button type="submit" id="feature-create">创建项目</button></div>
+        <p id="feature-error" role="alert"></p>
       </form>
     </dialog>
     <div class="app">
@@ -35,10 +35,7 @@
           ><span class="brand-icon">Q</span
           ><span>QJG<span class="brand-sub">PERSONAL WORKSPACE</span></span></a
         >
-        <button id="new-chat" class="new-chat">
-          <span>＋</span> 新建会话 <kbd>NEW</kbd>
-        </button>
-        <button id="new-novel" class="new-chat">＋ 新建小说</button>
+        <div id="feature-launchers"></div>
         <div class="section-label">
           你的会话 <span id="conversation-count">0</span>
         </div>
@@ -80,23 +77,19 @@
           <span id="notice-text"></span
           ><button id="dismiss-notice" aria-label="关闭通知">×</button>
         </div>
-        <section id="novel-tools" class="novel-tools" hidden>
-          <details id="writing-workspace">
+        <section id="feature-tools" class="feature-tools" hidden>
+          <details id="artifact-workspace">
             <summary>作品工作台 · 计划、草稿与版本</summary>
-            <p id="writing-status">读取作品状态…</p>
-            <pre id="writing-plan"></pre>
-            <p id="writing-review"></p>
-            <div id="writing-documents"></div>
-            <small>每轮最多16次决策、3次模型检查、10分钟。检查不保证无矛盾；新修改不会替换已确认版本。</small>
+            <p id="artifact-status">读取作品状态…</p>
+            <pre id="artifact-plan"></pre>
+            <p id="artifact-review"></p>
+            <div id="artifact-documents"></div>
+            <small id="feature-limits"></small>
           </details>
-          <details><summary>小说设定</summary><p id="novel-brief"></p></details>
-          <div class="novel-actions">
-            <button data-novel="请根据设定整理人物小传和世界观，列出核心冲突，控制在 1200 字以内。">人物与设定</button>
-            <button data-novel="请读取作品资料，按我的篇幅要求自主规划故事大纲，保存 outline 并检查。未指定章节数时提出合理暂定方案。">生成大纲</button>
-            <button data-novel="请读取设定和大纲，规划并创作第一章，遵循我指定的字数和风格，保存 chapter_001，更新剧情摘要并检查修订。">写第一章</button>
-            <button data-novel="请读取已有章节和剧情摘要，自主判断下一章，按我的篇幅和风格要求续写、保存，更新摘要并检查修订。">续写下一章</button>
-            <button data-novel="请检查已有正文的人物、时间线、伏笔与设定是否冲突，列出具体位置和修改建议，暂不改写。">一致性检查</button>
-            <button id="export-novel">导出创作记录</button>
+          <details><summary>项目背景</summary><p id="feature-brief"></p></details>
+          <div class="feature-actions">
+            <span id="feature-shortcuts"></span>
+            <button id="export-feature">导出会话记录</button>
           </div>
         </section>
         <div class="chat-scroll" id="chat-scroll">
@@ -105,20 +98,6 @@
             <div class="eyebrow">YOUR SPACE TO THINK & CREATE</div>
             <h2>今天，想一起完成什么？</h2>
             <p>从一个想法、一段文字，或一个问题开始。</p>
-            <div class="suggestions">
-              <button data-prompt="帮我梳理今天的计划">
-                <span class="card-icon">☷</span><strong>理清思路</strong
-                ><small>把零散想法整理成计划</small><span class="arrow">↗</span>
-              </button>
-              <button data-prompt="帮我构思一个内容选题">
-                <span class="card-icon">✧</span><strong>开始创作</strong
-                ><small>为下一个作品找到灵感</small><span class="arrow">↗</span>
-              </button>
-              <button data-prompt="介绍一下当前工作空间的能力">
-                <span class="card-icon">⌘</span><strong>探索工作空间</strong
-                ><small>了解现在可以做什么</small><span class="arrow">↗</span>
-              </button>
-            </div>
             <div class="demo-note" id="model-note">
               <span>◌</span> 正在读取模型配置…
             </div>

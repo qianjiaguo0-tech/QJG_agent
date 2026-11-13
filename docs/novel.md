@@ -1,3 +1,5 @@
+> 当前功能已迁入统一插件体系，入口、配置和生命周期见 [统一插件接入](plugins.md)。
+
 # 小说创作使用说明
 
 DeepSeek 模式已升级为有状态工具循环。请先阅读 [小说智能体](novel-agent.md)。以下记录第一版聊天入口用法；现在实际作品还会独立保存到 novels.sqlite3。
@@ -8,8 +10,8 @@ DeepSeek 模式已升级为有状态工具循环。请先阅读 [小说智能体
 可选择人物与设定、大纲、第一章、续写、一致性检查，也可自由输入修改要求。
 快捷按钮只填入草稿，发送才调用模型。修改要求通过聊天保存，生成时提示模型优先遵循最新确认的修订。
 
-第一版文本工作流保留在 src/personal_agent/novel.py；真实模型模式现在使用 writing/ 中的工具循环。
-chat 层通过 NovelAgent 协议调用创作应用层，再由 Harness 执行工具循环。
+第一版文本工作流保留在 src/personal_agent/capabilities/novel/prompts.py；真实模型模式现在使用 writing/ 中的工具循环。
+chat 层通过 通用功能接口调用创作应用层，再由 Harness 执行工具循环。
 SQLite 自动为既有会话添加 mode 和 brief，保留旧记录。
 这是内置文字创作工作流，不是动态加载的插件，也不提供 OS 沙箱。
 

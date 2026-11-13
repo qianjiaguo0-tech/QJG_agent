@@ -1,9 +1,9 @@
 """Bounded plan/tool/review loop using the existing Harness."""
 import asyncio
 import json
-from ..contracts import ToolCall, Turn
-from ..harness import Harness
-from ..policy import RunPolicy
+from ...contracts import ToolCall, Turn
+from ...harness import Harness
+from ...policy import RunPolicy
 from .tools import TOOLS, WritingExecutor, valid_name
 
 INSTRUCTIONS = """
@@ -42,11 +42,12 @@ class GuardedModel:
 
 
 class WritingAgent:
-    def __init__(self,model,runs,store):
+    def __init__(self,model,runs,store,*,harness_factory=Harness):
         self.model,self.runs,self.store=model,runs,store
+        self.harness_factory=harness_factory
 
     def _harness(self,run_id):
-        return Harness(GuardedModel(self.model,self.store,run_id),self.runs,TOOLS,
+        return self.harness_factory(GuardedModel(self.model,self.store,run_id),self.runs,TOOLS,
                        {"writing":WritingExecutor(self.store,self.model,run_id)})
 
     def create(self, project, brief, request, *, history=()):
@@ -60,7 +61,7 @@ class WritingAgent:
                          model_timeout_seconds=120,tool_timeout_seconds=125,
                          max_context_chars=180000)
         # Creation only requires the same tool names; binding is established before running.
-        run_id=Harness(self.model,self.runs).create(prompt,policy)
+        run_id=self.harness_factory(self.model,self.runs).create(prompt,policy)
         self.store.bind(run_id,project,request+"\n初始设定："+brief)
         return run_id
 

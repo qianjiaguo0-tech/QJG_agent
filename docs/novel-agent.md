@@ -1,3 +1,5 @@
+> 当前功能已迁入统一插件体系，入口、配置和生命周期见 [统一插件接入](plugins.md)。
+
 # 小说智能体：参考与实现
 
 本次参考的是公开项目的一手架构和源码，不以星数宣称“最佳”，也没有复制它们的源代码或直接引入框架依赖。
@@ -20,13 +22,13 @@
 
 ## 分层
 
-- writing/agent.py：任务编排、终止条件、检查门槛；复用 Harness/Loop。
-- writing/tools.py：工具 schema、输入验证、执行器及审稿流程。
-- storage/writing_sqlite.py：版本文档、计划、检查结果、确认指针和操作去重。
-- chat/：通过 NovelAgent 协议选择创作执行流程，不直接访问作品数据库。
+- capabilities/novel/agent.py：任务编排、终止条件、检查门槛；复用 Harness/Loop。
+- capabilities/novel/tools.py：工具 schema、输入验证、执行器及审稿流程。
+- capabilities/novel/store.py：版本文档、计划、检查结果、确认指针和操作去重。
+- chat/：通过 通用功能接口选择创作执行流程，不直接访问作品数据库。
 - web/：装配和 HTTP；前端展示实际状态、版本与内容。
 - adapters/deepseek.py：供应商工具格式转换；仍不知道 SQLite 或作品业务。
-- novel.py：旧版/离线演示的文本工作流和项目创建验证。
+- capabilities/novel/prompts.py：旧版/离线演示的文本工作流和项目创建验证。
 
 ## 工具和作用域
 

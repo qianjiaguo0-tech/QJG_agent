@@ -14,11 +14,8 @@ import webbrowser
 from ..chat.service import ChatService
 from ..errors import Conflict
 from ..storage.chat_sqlite import SQLiteChatStore
-from ..storage.sqlite import SQLiteStore
 from .lock import DirectoryLock
-from .backend import make_backend
-from ..storage.writing_sqlite import WritingStore
-from ..writing.agent import WritingAgent
+from ..plugins.catalog import build_manager
 
 STATIC = Path(__file__).parent / "static"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -96,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_data(200, (STATIC / filename).read_bytes(), mime)
                 return
             if not mutation and path == "/api/bootstrap":
-                self.send_data(200, {"token": self.server.token, **self.server.public})
+                self.send_data(200, {"token": self.server.token, **self.server.public, "features": self.server.service.catalog()})
                 return
             body = {}
             if mutation:
@@ -128,11 +125,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_data(200, self.server.call(service.workspace(identifier)))
                     return
                 if len(parts) == 4 and mutation:
-                    if parts[3] == "document":
-                        self.send_data(200, self.server.call(service.document(identifier,body.get("name"),body.get("revision",0))))
-                        return
-                    if parts[3] in ("confirm", "restore"):
-                        self.send_data(200, self.server.call(service.change_document(identifier,body.get("name"),body.get("expected_revision"),parts[3],body.get("revision",0))))
+                    if parts[3] == "actions":
+                        self.send_data(200, self.server.call(service.action(identifier,body.get("action"),body.get("arguments",{}))))
                         return
                     if parts[3] == "messages":
                         result = self.server.call(service.send(identifier, body.get("content"), body.get("request_id")))
@@ -154,22 +148,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(500, {"error": "本地服务发生错误"})
 
 
-def serve(data_dir: str, port: int = 8765, open_browser: bool = False, provider: str = "auto"):
+def serve(data_dir: str, port: int = 8765, open_browser: bool = False, provider: str = "auto", profile: str | None = None):
     directory = Path(data_dir).resolve()
     directory.mkdir(parents=True, exist_ok=True)
     with DirectoryLock(directory / "chat.lock"):
         loop = asyncio.new_event_loop()
         thread = Thread(target=loop.run_forever, name="chat-runtime", daemon=True)
-        backend = make_backend(SQLiteStore(directory / "runs.sqlite3"), provider)
-        novelist = WritingAgent(backend.model, backend.runs, WritingStore(directory / "novels.sqlite3")) if backend.public["mode"] == "deepseek" else None
-        service = ChatService(backend, SQLiteChatStore(directory / "chat.sqlite3"), novelist)
+        plugins = build_manager(data_dir=directory,provider=provider,profile=profile)
+        service = ChatService(plugins, SQLiteChatStore(directory / "chat.sqlite3"))
         server = None
         try:
-            server = ChatHTTPServer(port, service, loop, backend.public)
+            server = ChatHTTPServer(port, service, loop)
             thread.start()
             server.call(service.start())
+            server.public = plugins.services["runtime"][1].public
             url = f"http://127.0.0.1:{server.server_address[1]}"
-            print(f"QJG Chat: {url} | {backend.public['model']} | Ctrl+C to stop", flush=True)
+            print(f"QJG Chat: {url} | {server.public['model']} | Ctrl+C to stop", flush=True)
             if open_browser:
                 webbrowser.open(url)
             server.serve_forever(poll_interval=0.2)

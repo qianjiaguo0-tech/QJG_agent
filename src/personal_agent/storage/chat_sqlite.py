@@ -105,7 +105,7 @@ class SQLiteChatStore:
                     (identifier, conversation_id, role, text, status, timestamp, request_id),
                 )
             first = db.execute("SELECT COUNT(*) FROM chat_messages WHERE conversation_id=?", (conversation_id,)).fetchone()[0] == 2
-            title = content.replace("\n", " ")[:36] if first and conversation["mode"] == "chat" else conversation["title"]
+            title = content.replace("\n", " ")[:36] if first and conversation["title"] == "新会话" else conversation["title"]
             db.execute("UPDATE conversations SET title=?, updated_at=?, active_message_id=? WHERE id=?",
                        (title, timestamp, assistant_id, conversation_id))
         return assistant_id, True

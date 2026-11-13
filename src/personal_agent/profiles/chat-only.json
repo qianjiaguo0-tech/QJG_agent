@@ -1,0 +1,15 @@
+{
+  "plugins": [
+    "runtime",
+    "chat"
+  ],
+  "grants": {
+    "runtime": [
+      "model.use",
+      "storage.write"
+    ],
+    "chat": [
+      "model.use"
+    ]
+  }
+}

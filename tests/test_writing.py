@@ -6,9 +6,9 @@ import unittest
 from personal_agent.contracts import Turn, ToolCall, ExecutionRequest
 from personal_agent.errors import Conflict
 from personal_agent.storage.sqlite import SQLiteStore
-from personal_agent.storage.writing_sqlite import WritingStore
-from personal_agent.writing.agent import WritingAgent
-from personal_agent.writing.tools import WritingExecutor, TOOLS
+from personal_agent.capabilities.novel.store import WritingStore
+from personal_agent.capabilities.novel.agent import WritingAgent
+from personal_agent.capabilities.novel.tools import WritingExecutor, TOOLS
 
 
 class ScriptModel:

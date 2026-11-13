@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from uuid import uuid4
 from personal_agent.chat.service import ChatService
+from personal_agent.plugins.catalog import build_manager
 from personal_agent.contracts import Turn
 from personal_agent.harness import Harness
 from personal_agent.storage.sqlite import SQLiteStore
@@ -20,7 +21,8 @@ class NovelTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as d:
             model=Model()
             store=SQLiteChatStore(Path(d)/"chat.db")
-            service=ChatService(Harness(model,SQLiteStore(Path(d)/"runs.db")),store)
+            service=ChatService(build_manager(data_dir=Path(d),provider="mock",model_override=model),store)
+            await service.start()
             novel=await service.create("novel","主角林雨，背景海城","雨城")
             plain=await service.create()
             try:

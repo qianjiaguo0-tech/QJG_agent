@@ -14,13 +14,12 @@ ALLOWED = {
     "runtime": {"contracts", "errors", "policy", "serialization", "runtime"},
     "storage": {"errors", "serialization", "storage"},
     "adapters": {"contracts", "adapters", "errors"},
-    "plugins": {"plugins"},
+    "plugins": {"plugins", "errors"},
     "harness": {"contracts", "policy", "loop", "execution", "runtime"},
     "cli": {"__init__", "adapters", "plugins", "harness", "storage", "web"},
-    "chat": {"chat", "errors", "novel"},
-    "novel": set(),
-    "web": {"web", "chat", "adapters", "harness", "storage", "errors", "policy", "writing"},
-    "writing": {"writing", "contracts", "harness", "policy", "errors"},
+    "chat": {"chat", "errors"},
+    "web": {"web", "chat", "storage", "errors", "plugins"},
+    "capabilities": {"capabilities", "contracts", "harness", "policy", "errors", "storage", "adapters"},
 }
 
 
@@ -98,3 +97,15 @@ class ArchitectureTests(unittest.TestCase):
             visited.add(node)
         for node in graph:
             visit(node, set())
+
+    def test_hosts_do_not_reference_concrete_features(self):
+        for directory in ("chat","web"):
+            for path in (ROOT/directory).rglob("*"):
+                if path.suffix in {".py",".js",".html"}:
+                    source=path.read_text(encoding="utf-8")
+                    self.assertNotIn("WritingAgent",source,str(path))
+                    self.assertNotIn("_novelist",source,str(path))
+                    self.assertNotIn('mode"] == "novel"',source,str(path))
+                    self.assertNotIn('mode === "novel"',source,str(path))
+        self.assertTrue(violations("from ..capabilities.novel.agent import WritingAgent","personal_agent.web.server"))
+        self.assertTrue(violations("from ..capabilities.novel.agent import WritingAgent","personal_agent.chat.service"))

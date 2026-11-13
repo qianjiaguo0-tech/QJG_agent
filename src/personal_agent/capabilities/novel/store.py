@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 import json
 import sqlite3
-from ..errors import Conflict
+from ...errors import Conflict
 
 
 class WritingStore:

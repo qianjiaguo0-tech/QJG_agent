@@ -3,7 +3,7 @@
 ## 目标与当前状态
 
 单用户、单机优先的 Python Harness + Agent Loop。当前完成模块职责隔离、
-显式依赖接口、工具执行网关及静态插件清单。尚未实现操作系统沙箱或插件生命周期管理器。
+显式依赖接口、工具执行网关及统一插件生命周期。尚未实现操作系统沙箱或插件热替换。
 模块化和数据副本保护用于降低耦合，不是恶意 Python 代码的安全沙箱。
 
 ## 依赖方向
@@ -38,7 +38,7 @@ Harness 组装实现；Runner 仅依赖 Loop/Gateway 协议；Loop 不导入 Run
 | execution/gateway.py | 工具可见性、参数验证、执行时授权、超时 | Harness、Runtime、存储 |
 | storage/sqlite.py | 读写、事件事务、乐观版本检查 | 模型、策略决策、任务恢复规则 |
 | contracts.py | 数据结构与接口协议 | 具体实现 |
-| plugins/ | 静态清单与兼容性校验 | Runtime、工具网关、权限授予 |
+| plugins/ | 清单校验、受管注册、依赖排序、生命周期 | 具体业务实现（仅可信目录延迟装载） |
 
 tests/test_architecture.py 在 CI 检查相对/绝对静态导入、循环依赖和敏感基础设施导入。
 测试也注入违反依赖方向的源码片段，确认规则确实会拒绝。
@@ -96,7 +96,7 @@ RunStore 自定义适配器需实现 insert/load/save/events；见测试中的�
 
 ## 后续建设
 
-插件生命周期管理、服务注册表、事件接口、真实隔离执行器和版本绑定仍属于后续工作。
+插件生命周期管理和服务注册表已实现；通用事件总线、真实隔离执行器和热替换仍属于后续工作。
 新增能力必须遵守导入约束和网关授权路径。
 
 ## 聊天入口
@@ -105,4 +105,7 @@ RunStore 自定义适配器需实现 insert/load/save/events；见测试中的�
 Harness.create 新增可选 history 关键字参数，只接受普通 user/assistant 消息；具体边界见 [聊天说明](chat.md)。
 
 ## 小说工具循环
-writing/ 是组合应用层，通过既有 Harness 执行受限文档工具；storage/writing_sqlite.py 保存作品版本和任务状态。chat 只依赖 NovelAgent 协议。Loop/Runtime 不依赖小说业务。详见 novel-agent.md。
+capabilities/novel/ 是小说插件，通过既有 Harness 执行受限文档工具；capabilities/novel/store.py 保存作品版本和任务状态。chat 只依赖 通用功能接口。Loop/Runtime 不依赖小说业务。详见 novel-agent.md。
+
+## 统一装配
+web只加载插件管理器和通用会话服务；ChatService按会话mode选择已注册功能，不导入小说。功能通过公共runtime服务提供的Harness工厂运行，前端由功能目录生成入口。详见 plugins.md。

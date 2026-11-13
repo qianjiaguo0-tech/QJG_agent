@@ -9,6 +9,7 @@ from urllib.error import HTTPError
 from uuid import uuid4
 
 from personal_agent.chat.service import ChatService
+from personal_agent.plugins.catalog import build_manager
 from personal_agent.contracts import Turn
 from personal_agent.errors import Conflict
 from personal_agent.harness import Harness
@@ -36,10 +37,14 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.model = EchoModel()
-        self.runs = SQLiteStore(self.root / "runs.db")
+        self.runs = SQLiteStore(self.root / "runs.sqlite3")
         self.store = SQLiteChatStore(self.root / "chat.db")
         self.harness = Harness(self.model, self.runs)
-        self.service = ChatService(self.harness, self.store)
+        self.plugins=build_manager(data_dir=self.root,provider="deepseek",model_override=self.model)
+        self.service = ChatService(self.plugins, self.store)
+
+    async def asyncSetUp(self):
+        await self.service.start()
 
     async def asyncTearDown(self):
         await self.service.close()
@@ -139,6 +144,7 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
     setUp = ChatTests.setUp
     settled = ChatTests.settled
     async def asyncSetUp(self):
+        await self.service.start()
         self.server = ChatHTTPServer(0, self.service, asyncio.get_running_loop())
         self.thread = Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -196,10 +202,9 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(code, 404)
 
     async def test_workspace_http_permissions_and_busy_conflict(self):
-        from personal_agent.writing.agent import WritingAgent
-        from personal_agent.storage.writing_sqlite import WritingStore
-        writing=WritingStore(self.root / "novels.db")
-        self.service._novelist=WritingAgent(self.model,self.runs,writing)
+        from personal_agent.capabilities.novel.agent import WritingAgent
+        from personal_agent.capabilities.novel.store import WritingStore
+        writing=self.plugins.feature("novel").agent.store
         novel=await self.service.create("novel","主角林雨","测试")
         other=await self.service.create("novel","另一部小说","另一本")
         writing.bind("fixture",novel["id"],"测试")
@@ -209,11 +214,11 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
         code,_,raw=await self.request(f"/api/conversations/{novel['id']}/workspace")
         self.assertEqual(code,200)
         self.assertEqual(json.loads(raw)["documents"][0]["name"],"chapter_001")
-        code,_,_=await self.request(f"/api/conversations/{other['id']}/document",{"name":"chapter_001"},headers)
+        code,_,_=await self.request(f"/api/conversations/{other['id']}/actions",{"action":"document","arguments":{"name":"chapter_001"}},headers)
         self.assertEqual(code,404)
-        body={"name":"chapter_001","expected_revision":1}
-        code,_,_=await self.request(f"/api/conversations/{novel['id']}/confirm",body,{"Content-Type":"application/json"})
+        body={"action":"confirm","arguments":{"name":"chapter_001","expected_revision":1}}
+        code,_,_=await self.request(f"/api/conversations/{novel['id']}/actions",body,{"Content-Type":"application/json"})
         self.assertEqual(code,403)
         self.store.enqueue(novel["id"],"待执行",uuid4().hex)
-        code,_,_=await self.request(f"/api/conversations/{novel['id']}/confirm",body,headers)
+        code,_,_=await self.request(f"/api/conversations/{novel['id']}/actions",body,headers)
         self.assertEqual(code,409)

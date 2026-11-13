@@ -1,17 +1,6 @@
 """Pure novel-writing workflow; no model, storage or execution dependencies."""
 
 
-def validate_project(mode, brief, title):
-    if mode not in ("chat", "novel"):
-        raise ValueError("Unknown conversation mode")
-    if not isinstance(title, str) or not title.strip() or len(title) > 80:
-        raise ValueError("Invalid title")
-    if not isinstance(brief, str) or len(brief) > 4000:
-        raise ValueError("Invalid brief")
-    if mode == "novel" and not brief.strip():
-        raise ValueError("Novel brief required")
-
-
 def prepare_prompt(brief, request):
     return (
         "你是小说创作助手。根据当前要求完成设定、大纲、正文、续写或修订。"

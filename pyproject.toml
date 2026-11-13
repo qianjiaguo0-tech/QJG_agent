@@ -28,4 +28,4 @@ typeCheckingMode = "standard"
 include = ["src"]
 
 [tool.setuptools.package-data]
-personal_agent = ["web/static/*.html", "web/static/*.css", "web/static/*.js"]
+personal_agent = ["web/static/*.html", "web/static/*.css", "web/static/*.js", "capabilities/*/plugin.json", "profiles/*.json"]

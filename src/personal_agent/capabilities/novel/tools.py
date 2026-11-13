@@ -1,8 +1,8 @@
 """Project-scoped tools. No shell, arbitrary paths, or model-controlled project IDs."""
 import json
 import re
-from ..contracts import ToolSpec
-from ..errors import Conflict
+from ...contracts import ToolSpec
+from ...errors import Conflict
 
 
 def valid_name(value):

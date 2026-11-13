@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "novel",
+  "version": "0.1.0",
+  "entrypoint": "personal_agent.capabilities.novel.plugin:apply",
+  "execution": "inprocess",
+  "compatibility": {
+    "harness": ">=0.1.0,<0.2.0",
+    "python": ">=3.10.0,<4.0.0"
+  },
+  "dependencies": {
+    "runtime": ">=0.1.0,<0.2.0"
+  },
+  "requested_permissions": [
+    "model.use",
+    "storage.write"
+  ]
+}

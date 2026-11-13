@@ -1,6 +1,6 @@
 # Personal Agent Harness
 
-个人专属智能体的运行内核。当前版本搭建框架，不实现剪辑、直播、发布、赚钱等业务功能。
+个人专属智能体的运行内核。当前支持统一插件式聊天和小说创作，未实现剪辑、直播、发布等业务功能。
 
 采用 **轻量 Harness + Agent Loop + 可替换适配器**，运行时只依赖 Python 3.10+ 标准库。
 支持可选 DeepSeek V4 Pro 接入；不自动读取个人资料，也不会执行 shell。本地聊天界面通过本机回环 HTTP 工作。
@@ -49,7 +49,9 @@ src/personal_agent/
   storage/           SQLite 事务和持久化适配器
   errors.py          公共异常
   serialization.py   JSON 编解码约定
-  plugins/           静态清单与兼容性校验
+  plugins/           清单、可信目录、生命周期及服务注册
+  capabilities/      runtime、chat、novel 插件包
+  profiles/          插件启用与宿主权限配置
   adapters/mock.py   离线模型替身
   chat/              会话服务与接口
   web/               本地 HTTP 入口与聊天界面
@@ -75,7 +77,7 @@ Python 类、进程内权限判断和工作目录都不等同于系统安全边�
 ## 插件基础设施：第一步
 
 已支持 plugin.json 的静态校验。运行 python manage.py validate-plugin examples/plugins/example/plugin.json。
-详细格式和边界见 [插件清单](docs/plugin-manifest.md)。校验不会加载插件或授予权限。
+详细格式和边界见 [插件清单](docs/plugin-manifest.md)。validate-plugin 静态校验不会加载代码或授予权限；运行服务时按可信目录和profile加载插件。
 
 ## 模块边界验证
 
@@ -112,3 +114,6 @@ python manage.py test 同时检查依赖方向、循环依赖、执行时授权�
 DeepSeek 模式的小说会话已接入真实作品工具：自动规划、读取资料、保存草稿、独立检查和按反馈修订。
 在“作品工作台”查看任务计划、检查结论、正文及历史版本，可确认稿件、恢复旧版本、下载单份文档。
 停止后发送“继续上次任务”会结合持久化计划与作品重新推进。详见 [智能体设计与边界](docs/novel-agent.md)。
+
+## 统一插件架构
+普通聊天与小说现在都通过插件清单、生命周期及通用功能接口接入。新增功能无需再向聊天/HTTP添加业务分支。配置和开发方法见 [统一插件接入](docs/plugins.md)。
