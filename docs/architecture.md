@@ -103,3 +103,6 @@ RunStore 自定义适配器需实现 insert/load/save/events；见测试中的�
 
 新增 web/ 本地 HTTP 与静态界面、chat/ 会话应用层和 storage/chat_sqlite.py。chat/ 只通过 ChatAgent/ChatStore 协议工作，核心不反向依赖聊天层。
 Harness.create 新增可选 history 关键字参数，只接受普通 user/assistant 消息；具体边界见 [聊天说明](chat.md)。
+
+## 小说工具循环
+writing/ 是组合应用层，通过既有 Harness 执行受限文档工具；storage/writing_sqlite.py 保存作品版本和任务状态。chat 只依赖 NovelAgent 协议。Loop/Runtime 不依赖小说业务。详见 novel-agent.md。

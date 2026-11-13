@@ -4,19 +4,21 @@ import asyncio
 import re
 from typing import Any
 
-from .contracts import ChatAgent, ChatStore
+from .contracts import ChatAgent, ChatStore, NovelAgent
 from ..errors import MODEL_ERRORS
 from ..novel import prepare_prompt, validate_project
 
 
 class ChatService:
-    def __init__(self, agent: ChatAgent, store: ChatStore) -> None:
+    def __init__(self, agent: ChatAgent, store: ChatStore, novelist: NovelAgent | None = None) -> None:
         self._agent, self._store = agent, store
+        self._novelist = novelist
         self._tasks: dict[str, asyncio.Task] = {}
 
     async def start(self) -> None:
         # The web composition root holds an exclusive data-directory lock.
         self._store.interrupt_pending()
+        if self._novelist: self._novelist.start()
 
     async def create(self, mode="chat", brief="", title="新会话") -> dict[str, Any]:
         validate_project(mode, brief, title)
@@ -53,11 +55,16 @@ class ChatService:
                 {"role": m["role"], "content": m["content"]}
                 for m in preceding[:-1] if m["status"] == "completed"
             ]
-            if conversation["mode"] == "novel":
-                prompt = prepare_prompt(conversation["brief"], prompt)
-            run_id = self._agent.create(prompt, history=history)
+            if conversation["mode"] == "novel" and self._novelist:
+                run_id = self._novelist.create(conversation_id, conversation["brief"], prompt, history=history)
+                agent = self._novelist
+            else:
+                if conversation["mode"] == "novel":
+                    prompt = prepare_prompt(conversation["brief"], prompt)
+                run_id = self._agent.create(prompt, history=history)
+                agent = self._agent
             self._store.attach_run(message_id, run_id)
-            result = await self._agent.run(run_id)
+            result = await agent.run(run_id)
             status = result["status"]
             content = result.get("answer") or MODEL_ERRORS.get(result.get("error_code")) or {
                 "cancelled": "已停止回复。",
@@ -72,6 +79,25 @@ class ChatService:
         except Exception:
             # Never expose adapter exception text / credentials to the browser.
             self._store.finish(message_id, "failed", "回复失败，请重试或新建会话。")
+
+    async def workspace(self, conversation_id):
+        conversation=self._store.conversation(conversation_id)
+        if conversation["mode"]!="novel" or self._novelist is None:
+            return {"documents":[],"tasks":[],"available":False}
+        return dict(self._novelist.workspace(conversation_id),available=True)
+
+    async def document(self, conversation_id, name, revision=0):
+        await self.workspace(conversation_id)
+        if self._novelist is None: raise ValueError("Writing backend unavailable")
+        return self._novelist.document(conversation_id,name,revision)
+
+    async def change_document(self, conversation_id, name, expected, action, revision=0):
+        conversation=self._store.conversation(conversation_id)
+        if conversation["active_message_id"]:
+            from ..errors import Conflict
+            raise Conflict("请先停止当前创作再修改版本")
+        if self._novelist is None or conversation["mode"]!="novel": raise ValueError("Not a novel")
+        return self._novelist.change_document(conversation_id,name,expected,action,revision)
 
     async def cancel(self, conversation_id: str) -> dict[str, Any]:
         conversation = self._store.conversation(conversation_id)

@@ -8,6 +8,7 @@ from ..policy import RunPolicy
 
 class ChatBackend:
     def __init__(self, model, store, *, provider, model_name):
+        self.model, self.runs = model, store
         self._harness = Harness(model, store)
         self._policy = RunPolicy(model_timeout_seconds=120 if provider == "deepseek" else 60)
         self.public = {"mode": provider, "model": model_name}

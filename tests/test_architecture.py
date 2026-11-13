@@ -19,7 +19,8 @@ ALLOWED = {
     "cli": {"__init__", "adapters", "plugins", "harness", "storage", "web"},
     "chat": {"chat", "errors", "novel"},
     "novel": set(),
-    "web": {"web", "chat", "adapters", "harness", "storage", "errors", "policy"},
+    "web": {"web", "chat", "adapters", "harness", "storage", "errors", "policy", "writing"},
+    "writing": {"writing", "contracts", "harness", "policy", "errors"},
 }
 
 

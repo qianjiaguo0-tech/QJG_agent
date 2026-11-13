@@ -5,7 +5,7 @@ import asyncio
 import json
 import os
 
-from ..contracts import Turn
+from ..contracts import Turn, ToolCall
 from ..errors import ModelError
 
 ENDPOINT = "https://api.deepseek.com/chat/completions"
@@ -30,10 +30,17 @@ class DeepSeekModel:
         return cls(os.environ.get("DEEPSEEK_API_KEY", "").strip())
 
     async def next_turn(self, messages, tools):
-        if tools:
-            raise ModelError("unsupported_tools")
         clean = []
         for message in messages:
+            if message.get("role") == "assistant" and "tool_call" in message:
+                call=message["tool_call"]
+                clean.append({"role":"assistant","content":None,"tool_calls":[{
+                    "id":call["operation_id"],"type":"function","function":{
+                    "name":call["name"],"arguments":json.dumps(call["arguments"],ensure_ascii=False)}}]})
+                continue
+            if message.get("role") == "tool":
+                clean.append({"role":"tool","tool_call_id":message["operation_id"],"content":message["content"]})
+                continue
             if message.get("role") not in {"system", "user", "assistant"} or not isinstance(message.get("content"), str):
                 raise ModelError("invalid_response")
             clean.append({"role": message["role"], "content": message["content"]})
@@ -41,6 +48,9 @@ class DeepSeekModel:
             "model": MODEL, "messages": clean, "stream": False,
             "thinking": {"type": "disabled"}, "max_tokens": 4096,
         }
+        if tools:
+            payload["tools"]=[{"type":"function","function":{"name":t.name,"description":t.description,"parameters":dict(t.input_schema)}} for t in tools]
+            payload["parallel_tool_calls"]=False
         try:
             # No redirects: Authorization cannot be forwarded to another endpoint.
             # Per-request client is closed on completion, cancellation and timeout.
@@ -65,7 +75,16 @@ class DeepSeekModel:
             choice = data["choices"][0]
             message = choice["message"]
             if message.get("tool_calls"):
-                raise ModelError("unsupported_tools")
+                calls=message["tool_calls"]
+                if not tools or not isinstance(calls,list) or choice.get("finish_reason")!="tool_calls":
+                    raise ModelError("invalid_response")
+                # Some providers ignore parallel_tool_calls=False. Admit only one action;
+                # omit unexecuted siblings from history so the next turn must replan.
+                function=calls[0]["function"]
+                arguments=json.loads(function["arguments"])
+                if not isinstance(arguments,dict) or not isinstance(function["name"],str):
+                    raise ModelError("invalid_response")
+                return Turn(call=ToolCall(function["name"],arguments))
             if choice.get("finish_reason") == "length":
                 raise ModelError("output_limit")
             if choice.get("finish_reason") != "stop":

@@ -122,6 +122,7 @@ function renderConversation(conversation) {
   $("novel-brief").textContent = conversation.brief || "";
   $("message-input").maxLength = conversation.mode === "novel" ? 24000 : 32000;
   $("chat-title").textContent = conversation.title;
+  if (conversation.mode === "novel") refreshWorkspace(conversation.id);
   const signature = JSON.stringify(conversation.messages);
   if (signature !== state.rendered) {
     const scroll = $("chat-scroll");
@@ -350,9 +351,9 @@ $("novel-form").onsubmit = async (event) => {
     const result = await api("/api/conversations", {method:"POST", body:JSON.stringify({
       mode:"novel", title:$("novel-title").value.trim(), brief:$("novel-input").value.trim()
     })});
+    await selectConversation(result.id);
     $("novel-dialog").close();
     $("novel-form").reset();
-    await selectConversation(result.id);
     $("message-input").placeholder = "选择创作步骤，或直接描述你想写的内容…";
   } catch (error) { $("novel-error").textContent = error.message; }
   finally { $("novel-create").disabled = false; }
@@ -380,4 +381,84 @@ $("export-novel").onclick = () => {
   const a = document.createElement("a");
   a.href = url; a.download = "novel-" + c.id + ".md"; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+let workspaceBusy = false;
+let workspaceSignature = "";
+let activeDocument = null;
+const phases = {ready:"准备",planning:"规划",writing:"写作",reviewing:"检查",revising:"修订",reviewed:"检查通过",review_failed:"草稿待修订，检查未通过",completed:"完成",failed:"失败",cancelled:"已停止",interrupted:"中断，可发送继续",exhausted:"达到限额",needs_review:"执行结果待核对",blocked:"被拦截"};
+async function refreshWorkspace(id) {
+  if (workspaceBusy) return;
+  workspaceBusy = true;
+  try {
+    const w = await api("/api/conversations/" + id + "/workspace");
+    if (state.selected !== id) return;
+    const signature = JSON.stringify([id,w]);
+    if (signature === workspaceSignature) return;
+    workspaceSignature = signature;
+    const task = w.tasks[0];
+    $("writing-status").textContent = !w.available ? "离线演示：作品工具未启用" :
+      task ? "当前任务：" + (phases[task.phase] || task.phase) : "尚无任务。发送创作目标后，智能体会规划并操作作品。";
+    $("writing-plan").textContent = task?.plan || "";
+    const review = task?.reviews.at(-1);
+    $("writing-review").textContent = review ?
+      "检查：" + (review.passed ? "通过（模型判断）" : "未通过") + " · " +
+      review.summary + " " + review.issues.join("；") : "";
+    $("writing-documents").replaceChildren();
+    for (const d of w.documents) {
+      const b = document.createElement("button");
+      b.textContent = d.name + " · 草稿 v" + d.revision + " · " + d.chars + "字" +
+        (d.confirmed_revision ? " · 已确认 v" + d.confirmed_revision : "");
+      b.onclick = () => openDocument(id,d.name,0,d.confirmed_revision).catch(e => notice(e.message));
+      $("writing-documents").append(b);
+    }
+  } catch (error) {
+    if (state.selected === id) $("writing-status").textContent = "作品状态暂不可用：" + error.message;
+  } finally { workspaceBusy=false; }
+}
+async function openDocument(project,name,revision=0,confirmed=0) {
+  const d = await api("/api/conversations/" + project + "/document",
+    {method:"POST",body:JSON.stringify({name,revision})});
+  activeDocument = {...d, project, confirmed, latest:d.versions[0].revision};
+  $("document-title").textContent = name;
+  $("document-meta").textContent = "当前查看 v" + d.revision + "；最新草稿 v" +
+    activeDocument.latest + "；已确认 " + (confirmed ? "v" + confirmed : "无") +
+    "。确认会将当前草稿设为确认版本，历史仍保留。";
+  $("document-content").textContent = d.content;
+  $("document-error").textContent = "";
+  $("document-version").replaceChildren();
+  for (const v of d.versions) {
+    const option = document.createElement("option");
+    option.value = v.revision;
+    option.textContent = "v" + v.revision + " · " + v.created;
+    option.selected = v.revision === d.revision;
+    $("document-version").append(option);
+  }
+  $("document-confirm").disabled = d.revision !== activeDocument.latest;
+  $("document-restore").disabled = d.revision === activeDocument.latest;
+  if (!$("document-dialog").open) $("document-dialog").showModal();
+}
+$("document-close").onclick = () => $("document-dialog").close();
+$("document-version").onchange = () => {
+  const d = activeDocument;
+  openDocument(d.project,d.name,Number($("document-version").value),d.confirmed)
+    .catch(e => $("document-error").textContent=e.message);
+};
+async function changeDocument(action) {
+  const d=activeDocument;
+  try {
+    await api("/api/conversations/" + d.project + "/" + action,{method:"POST",
+      body:JSON.stringify({name:d.name,expected_revision:d.latest,revision:d.revision})});
+    $("document-dialog").close();
+    workspaceSignature="";
+    await refreshWorkspace(d.project);
+  } catch(e) { $("document-error").textContent=e.message; }
+}
+$("document-confirm").onclick=()=>changeDocument("confirm");
+$("document-restore").onclick=()=>changeDocument("restore");
+$("document-download").onclick=()=>{
+  const d=activeDocument;
+  const url=URL.createObjectURL(new Blob([d.content],{type:"text/plain;charset=utf-8"}));
+  const a=document.createElement("a"); a.href=url; a.download=d.name+"-v"+d.revision+".txt"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 };

@@ -194,3 +194,26 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
         for path in ("/../README.md", "/.git/config", "/api/conversations/missing"):
             code, _, _ = await self.request(path)
             self.assertEqual(code, 404)
+
+    async def test_workspace_http_permissions_and_busy_conflict(self):
+        from personal_agent.writing.agent import WritingAgent
+        from personal_agent.storage.writing_sqlite import WritingStore
+        writing=WritingStore(self.root / "novels.db")
+        self.service._novelist=WritingAgent(self.model,self.runs,writing)
+        novel=await self.service.create("novel","主角林雨","测试")
+        other=await self.service.create("novel","另一部小说","另一本")
+        writing.bind("fixture",novel["id"],"测试")
+        writing.update("fixture",plan="save")
+        writing.write("fixture","op","chapter_001","测试正文",0)
+        headers={"Content-Type":"application/json","X-Chat-Token":self.server.token}
+        code,_,raw=await self.request(f"/api/conversations/{novel['id']}/workspace")
+        self.assertEqual(code,200)
+        self.assertEqual(json.loads(raw)["documents"][0]["name"],"chapter_001")
+        code,_,_=await self.request(f"/api/conversations/{other['id']}/document",{"name":"chapter_001"},headers)
+        self.assertEqual(code,404)
+        body={"name":"chapter_001","expected_revision":1}
+        code,_,_=await self.request(f"/api/conversations/{novel['id']}/confirm",body,{"Content-Type":"application/json"})
+        self.assertEqual(code,403)
+        self.store.enqueue(novel["id"],"待执行",uuid4().hex)
+        code,_,_=await self.request(f"/api/conversations/{novel['id']}/confirm",body,headers)
+        self.assertEqual(code,409)

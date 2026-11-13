@@ -17,6 +17,8 @@ from ..storage.chat_sqlite import SQLiteChatStore
 from ..storage.sqlite import SQLiteStore
 from .lock import DirectoryLock
 from .backend import make_backend
+from ..storage.writing_sqlite import WritingStore
+from ..writing.agent import WritingAgent
 
 STATIC = Path(__file__).parent / "static"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -122,7 +124,16 @@ class Handler(BaseHTTPRequestHandler):
                 if len(parts) == 3 and not mutation:
                     self.send_data(200, self.server.call(service.get(identifier)))
                     return
+                if len(parts) == 4 and parts[3] == "workspace" and not mutation:
+                    self.send_data(200, self.server.call(service.workspace(identifier)))
+                    return
                 if len(parts) == 4 and mutation:
+                    if parts[3] == "document":
+                        self.send_data(200, self.server.call(service.document(identifier,body.get("name"),body.get("revision",0))))
+                        return
+                    if parts[3] in ("confirm", "restore"):
+                        self.send_data(200, self.server.call(service.change_document(identifier,body.get("name"),body.get("expected_revision"),parts[3],body.get("revision",0))))
+                        return
                     if parts[3] == "messages":
                         result = self.server.call(service.send(identifier, body.get("content"), body.get("request_id")))
                         self.send_data(202, result)
@@ -150,7 +161,8 @@ def serve(data_dir: str, port: int = 8765, open_browser: bool = False, provider:
         loop = asyncio.new_event_loop()
         thread = Thread(target=loop.run_forever, name="chat-runtime", daemon=True)
         backend = make_backend(SQLiteStore(directory / "runs.sqlite3"), provider)
-        service = ChatService(backend, SQLiteChatStore(directory / "chat.sqlite3"))
+        novelist = WritingAgent(backend.model, backend.runs, WritingStore(directory / "novels.sqlite3")) if backend.public["mode"] == "deepseek" else None
+        service = ChatService(backend, SQLiteChatStore(directory / "chat.sqlite3"), novelist)
         server = None
         try:
             server = ChatHTTPServer(port, service, loop, backend.public)

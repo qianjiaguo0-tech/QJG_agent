@@ -8,6 +8,17 @@
     <script src="/app.js" defer></script>
   </head>
   <body>
+    <dialog id="document-dialog">
+      <h2 id="document-title"></h2>
+      <p id="document-meta"></p>
+      <label>查看历史版本 <select id="document-version"></select></label>
+      <pre id="document-content"></pre>
+      <p id="document-error" role="alert"></p>
+      <button id="document-confirm">确认当前草稿</button>
+      <button id="document-restore">以此历史版本恢复为新草稿</button>
+      <button id="document-download">下载此版本</button>
+      <button id="document-close">关闭</button>
+    </dialog>
     <dialog id="novel-dialog">
       <form id="novel-form">
         <h2>开始一本小说</h2>
@@ -70,12 +81,20 @@
           ><button id="dismiss-notice" aria-label="关闭通知">×</button>
         </div>
         <section id="novel-tools" class="novel-tools" hidden>
+          <details id="writing-workspace">
+            <summary>作品工作台 · 计划、草稿与版本</summary>
+            <p id="writing-status">读取作品状态…</p>
+            <pre id="writing-plan"></pre>
+            <p id="writing-review"></p>
+            <div id="writing-documents"></div>
+            <small>每轮最多16次决策、3次模型检查、10分钟。检查不保证无矛盾；新修改不会替换已确认版本。</small>
+          </details>
           <details><summary>小说设定</summary><p id="novel-brief"></p></details>
           <div class="novel-actions">
             <button data-novel="请根据设定整理人物小传和世界观，列出核心冲突，控制在 1200 字以内。">人物与设定</button>
-            <button data-novel="请结合已确认的设定，生成 8 章故事大纲，每章写出目标、冲突、转折与悬念。">生成大纲</button>
-            <button data-novel="请按已确认的大纲写第一章正文，约 1500 字；只输出章节标题和正文。">写第一章</button>
-            <button data-novel="请承接最近一章，续写下一章，约 1500 字，保持人物和时间线一致，只输出章节标题和正文。">续写下一章</button>
+            <button data-novel="请读取作品资料，按我的篇幅要求自主规划故事大纲，保存 outline 并检查。未指定章节数时提出合理暂定方案。">生成大纲</button>
+            <button data-novel="请读取设定和大纲，规划并创作第一章，遵循我指定的字数和风格，保存 chapter_001，更新剧情摘要并检查修订。">写第一章</button>
+            <button data-novel="请读取已有章节和剧情摘要，自主判断下一章，按我的篇幅和风格要求续写、保存，更新摘要并检查修订。">续写下一章</button>
             <button data-novel="请检查已有正文的人物、时间线、伏笔与设定是否冲突，列出具体位置和修改建议，暂不改写。">一致性检查</button>
             <button id="export-novel">导出创作记录</button>
           </div>
