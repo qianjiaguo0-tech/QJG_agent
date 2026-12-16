@@ -41,6 +41,8 @@ class Context:
         for action, settings in implementation.actions.items():
             if not isinstance(action,str) or type(settings.get("mutates")) is not bool:
                 raise ValueError("Actions must declare mutation behavior")
+        if self.options.get("wrap_feature") is not None:
+            implementation = self.options["wrap_feature"](implementation)
         self._manager.features[self.id] = implementation
         self._undo.append(lambda: self._manager.features.pop(self.id, None))
 

@@ -122,6 +122,17 @@ const statuses = {
 function renderConversation(conversation) {
   if (conversation.id !== state.selected) return;
   state.conversation = conversation;
+  const monitor=conversation.monitor;
+  $("run-activity").replaceChildren();
+  for(const activity of monitor?.activity || []) {
+    const row=document.createElement("li");row.textContent=(activity.finished?"已返回":"结果待确认")+" · "+activity.tool+(activity.document?" · "+activity.document:"");$("run-activity").append(row);
+  }
+
+  $("run-monitor").textContent=monitor ?
+    (monitor.model_active ? "正在调用模型" : monitor.tool ? "正在执行："+monitor.tool : "任务："+(statuses[monitor.status]||monitor.status))+
+    " · 决策 "+monitor.steps+" 次 · 模型调用 "+monitor.model_calls+" 次 · 累计模型耗时 "+(monitor.model_elapsed_ms/1000).toFixed(1)+" 秒 · 已报告输入/输出 token："+monitor.prompt_tokens+" / "+monitor.completion_tokens+
+    (monitor.usage_known_calls<monitor.model_calls ? "（部分调用用量未知，不代表零消耗）" : "") : "";
+
   const feature = state.features.find(f=>f.id===conversation.mode);
   $("feature-tools").hidden = !feature || !(feature.workspace || feature.shortcuts.length || conversation.brief);
   $("artifact-workspace").hidden = feature?.workspace !== "documents";
@@ -412,14 +423,18 @@ $("export-feature").onclick = () => {
 };
 
 let workspaceBusy = false;
+const workspaceOffsets = new Map();
 let workspaceSignature = "";
 let activeDocument = null;
-const phases = {ready:"准备",planning:"规划",artifact:"写作",reviewing:"检查",revising:"修订",reviewed:"检查通过",review_failed:"草稿待修订，检查未通过",completed:"完成",failed:"失败",cancelled:"已停止",interrupted:"中断，可发送继续",exhausted:"达到限额",needs_review:"执行结果待核对",blocked:"被拦截"};
+const phases = {ready:"准备",planning:"规划",artifact:"写作",reviewing:"检查",revising:"修订",reviewed:"检查通过",review_failed:"草稿待修订，检查未通过",completed:"完成",failed:"失败",cancelled:"已停止",interrupted:"服务中断，请先核对已保存成果",exhausted:"达到限额",needs_review:"执行结果待核对，请勿直接重跑原任务",blocked:"被拦截"};
 async function refreshWorkspace(id) {
   if (workspaceBusy) return;
   workspaceBusy = true;
   try {
-    const w = await api("/api/conversations/" + id + "/workspace");
+    const offset=workspaceOffsets.get(id)||0;
+    const base="/api/conversations/"+id;
+    const w=offset ? await api(base+"/actions",{method:"POST",body:JSON.stringify({
+      action:"workspace_page",arguments:{offset}})}) : await api(base+"/workspace");
     if (state.selected !== id) return;
     const signature = JSON.stringify([id,w]);
     if (signature === workspaceSignature) return;
@@ -431,7 +446,21 @@ async function refreshWorkspace(id) {
     const review = task?.reviews.at(-1);
     $("artifact-review").textContent = review ?
       "检查：" + (review.passed ? "通过（模型判断）" : "未通过") + " · " +
-      review.summary + " " + review.issues.join("；") : "";
+      (review.summary || "") + " " + (review.issues || []).join("；") : "";
+    const nav=$("workspace-pages");
+    nav.replaceChildren();
+    if (w.paging && (offset || w.paging.next !== null)) {
+      const counts=w.paging.counts;
+      nav.append("第 "+(offset/20+1)+" 页 · 文档 "+counts.documents+" · 记忆 "+counts.memories+" · 章节 "+counts.chapters+" ");
+      for(const [label,target] of [["上一页",offset-20],["下一页",w.paging.next]]) {
+        const button=document.createElement("button");
+        button.type="button"; button.textContent=label;
+        button.disabled=target===null || target<0;
+        button.onclick=()=>{workspaceOffsets.set(id,target);refreshWorkspace(id);};
+        nav.append(button);
+      }
+    }
+    renderProjectMemory(id,w);
     $("artifact-documents").replaceChildren();
     for (const d of w.documents) {
       const b = document.createElement("button");
@@ -490,3 +519,70 @@ $("document-download").onclick=()=>{
   const a=document.createElement("a"); a.href=url; a.download=d.name+"-v"+d.revision+".txt"; a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
+
+
+function renderProjectMemory(id, workspace) {
+  const progress = $("project-progress"), memories = $("project-memories");
+  progress.replaceChildren(); memories.replaceChildren();
+  renderCanon(id,workspace.canon);
+  if (!workspace.memories) return;
+  const heading=document.createElement("h3");heading.textContent="章节进度";progress.append(heading);
+  for (const chapter of workspace.progress?.chapters || []) {
+    const row=document.createElement("p");
+    row.textContent=chapter.name+" · "+(chapter.status==="completed" ? "已完成 v"+chapter.document_revision : chapter.status==="needs_review" ? "正文已变，需重新检查" : "待创作");
+    progress.append(row);
+  }
+  const title=document.createElement("h3");title.textContent="项目记忆 · 设定、时间线与伏笔";memories.append(title);
+  if (!workspace.memories.length && !workspace.paging?.counts.memories) {
+    const empty=document.createElement("p");empty.textContent="创作时智能体会从文档中提取记忆。也可以发送“整理人物、伏笔和章节摘要”。";memories.append(empty);
+  }
+  const kinds={character:"人物",world:"世界观",timeline:"时间线",foreshadow:"伏笔",summary:"章节摘要"};
+  for (const item of workspace.memories) {
+    const panel=document.createElement("details"), summary=document.createElement("summary");
+    summary.textContent=(kinds[item.kind]||item.kind)+" · "+item.name+" · v"+item.revision+(item.locked?" · 已锁定":"")+(item.proposal?" · 有变更建议":"");
+    const source=document.createElement("p");source.textContent="来源："+item.source+" v"+item.source_revision+(item.stale_source?"（来源已有新版，请重新核对）":"");
+    const content=document.createElement("textarea");content.value=item.content;content.maxLength=4000;content.rows=6;content.style.width="100%";content.setAttribute("aria-label",item.name+"记忆内容");
+    const label=document.createElement("label"),lock=document.createElement("input");lock.type="checkbox";lock.checked=item.locked;label.append(lock,document.createTextNode("锁定，模型只能提出变更建议"));
+    const save=document.createElement("button");save.textContent="保存设定";save.disabled=Boolean(state.conversation?.active_message_id);
+    const feedback=document.createElement("p");feedback.setAttribute("role","status");
+    save.onclick=async()=>{
+      save.disabled=true;
+      try {
+        await api("/api/conversations/"+id+"/actions",{method:"POST",body:JSON.stringify({action:"edit_memory",arguments:{name:item.name,expected_revision:item.revision,content:content.value,locked:lock.checked}})});
+        workspaceSignature="";await refreshWorkspace(id);
+      } catch(error) {feedback.textContent=error.message;save.disabled=false;}
+    };
+    panel.append(summary,source,content,label);
+    if(item.proposal) {
+      const proposal=document.createElement("p");proposal.textContent="模型建议（尚未生效）："+item.proposal.content;
+      const use=document.createElement("button");use.textContent="将建议填入编辑框";use.onclick=()=>{content.value=item.proposal.content;};
+      panel.append(proposal,use);
+    }
+    panel.append(save,feedback);memories.append(panel);
+  }
+}
+
+function renderCanon(id, canon) {
+ const root=$("project-canon");root.replaceChildren();if(!canon)return;
+ const title=document.createElement("h3");title.textContent="正式故事事实 · v"+canon.revision;root.append(title);
+ const note=document.createElement("p");note.textContent="下方草稿记忆不等于正式事实。验收前请核对原文、任务卡和候选变化；模型审稿不保证事实正确。";root.append(note);
+ async function action(name,args,button){
+  button.disabled=true;
+  try {await api("/api/conversations/"+id+"/actions",{method:"POST",body:JSON.stringify({action:name,arguments:args})});workspaceSignature="";await refreshWorkspace(id);}
+  catch(error){notice(error.message);button.disabled=false;}
+ }
+ for(const fact of canon.facts){
+  const row=document.createElement("p");row.textContent=fact.entity+" / "+fact.attribute+"："+fact.value+"（第"+fact.valid_from+"章起，来源 "+fact.source+" v"+fact.source_revision+"）"+(fact.stale_source?"【来源已修改，需重新核对】":"");
+  const button=document.createElement("button");button.textContent=fact.locked?"解锁事实":"锁定事实";button.disabled=Boolean(state.conversation?.active_message_id);
+  button.onclick=()=>action("lock_fact",{id:fact.id,expected_revision:canon.revision,locked:!fact.locked},button);row.append(button);root.append(row);
+ }
+ for(const candidate of canon.candidates){
+  const card=canon.cards.find(c=>c.name===candidate.name);
+  const panel=document.createElement("details"),label=document.createElement("summary");label.textContent=candidate.name+" · 候选 v"+candidate.revision;
+  const body=document.createElement("pre");body.style.whiteSpace="pre-wrap";body.textContent="任务卡目标："+(card?.goal||"")+"\n约束："+(card?.constraints||"")+"\n正文版本："+candidate.document_revision+"\n候选事实：\n"+JSON.stringify(candidate.facts,null,2);
+  const accepted=canon.accepted.some(a=>a.name===candidate.name&&a.candidate_revision===candidate.revision);
+  const button=document.createElement("button");button.textContent=accepted?"已验收":"确认验收并提交正式事实";button.disabled=accepted||Boolean(state.conversation?.active_message_id);
+  button.onclick=()=>action("accept_chapter",{name:candidate.name,candidate_revision:candidate.revision},button);
+  panel.append(label,body,button);root.append(panel);
+ }
+}

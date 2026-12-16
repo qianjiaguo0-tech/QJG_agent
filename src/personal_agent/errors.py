@@ -29,3 +29,18 @@ class ModelError(RuntimeError):
     def __init__(self, code):
         self.code = code if code in MODEL_ERRORS else "upstream"
         super().__init__(self.code)
+
+class StoryConflict(Conflict):
+    MESSAGES = {
+        'evidence': '候选证据或生效章节不匹配：quote必须是当前正文中连续、逐字一致的原句，不得用省略号拼接；valid_from必须等于任务卡chapter。请read_document后重提取。',
+        'candidate_version': '候选版本冲突：expected_revision取candidates中同名候选的revision；没有候选时为0。不要使用顶层正式事实版本或任务卡版本。',
+        'card_version': '任务卡或正式事实基线已改变：请read_story_state核对同名任务卡revision和canon_revision后重新提交。',
+        'document_version': '正文版本已改变：请重新读取正文，并使用当前文档revision。',
+    }
+    def __init__(self,code):
+        self.code=code if code in self.MESSAGES else 'candidate_version'
+        super().__init__(self.MESSAGES[self.code])
+
+
+class ContextOverflow(ValueError):
+    """Required project constraints exceed the model input budget."""

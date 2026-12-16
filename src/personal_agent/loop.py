@@ -19,7 +19,12 @@ class AgentLoop:
         while session.steps < policy.max_steps:
             messages = session.messages
             if len(encode(messages)) > policy.max_context_chars:
-                return session.finish("exhausted", "context_limit")
+                # Optional bounded view. The persisted transcript is never truncated.
+                prepare = getattr(self._model, "context_view", None)
+                if prepare is not None:
+                    messages = prepare(messages)
+                if len(encode(messages)) > policy.max_context_chars:
+                    return session.finish("exhausted", "context_limit")
             session.model_requested()
             turn = await asyncio.wait_for(
                 self._model.next_turn(messages, gateway.definitions(policy)),

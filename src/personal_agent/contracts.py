@@ -18,6 +18,7 @@ class Turn:
     # v1 serializes tool execution: exactly one call OR a final answer per turn.
     answer: str | None = None
     call: ToolCall | None = None
+    usage: Mapping[str, int] | None = None
 
     def __post_init__(self) -> None:
         if (self.answer is None) == (self.call is None):

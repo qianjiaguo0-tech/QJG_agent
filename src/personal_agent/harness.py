@@ -36,3 +36,6 @@ class Harness:
 
     def resolve(self, run_id: str, operation_id: str, observed_result: str) -> dict[str, Any]:
         return self._lifecycle.resolve(run_id, operation_id, observed_result)
+
+    def worker_stopped(self, run_id: str, reason: str) -> dict[str, Any]:
+        return self._lifecycle.worker_stopped(run_id, reason)

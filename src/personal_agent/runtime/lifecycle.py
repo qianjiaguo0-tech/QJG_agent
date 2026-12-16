@@ -138,6 +138,22 @@ class RunLifecycle:
         self._store.save(run, "started")
         return RunSession(self._store, run)
 
+    def worker_stopped(self, run_id: str, reason: str) -> dict[str, Any]:
+        """Supervisor only: call after the worker has been reaped, never retry."""
+        if reason not in {"cancelled", "timeout", "crashed"}:
+            raise ValueError("Unknown worker stop reason")
+        run = self._store.load(run_id)
+        if run["status"] not in {"ready", "running"}:
+            return run
+        target = "needs_review" if run["pending"] else {
+            "cancelled": "cancelled", "timeout": "exhausted", "crashed": "failed"
+        }[reason]
+        # A worker may die before claiming a ready task.
+        run["status"] = target
+        run["stop_reason"] = reason
+        self._store.save(run, "worker_stopped", {"reason": reason})
+        return run
+
     def recover(self, run_id: str) -> dict[str, Any]:
         """Operator only: original worker MUST be stopped before calling."""
         run = self._store.load(run_id)

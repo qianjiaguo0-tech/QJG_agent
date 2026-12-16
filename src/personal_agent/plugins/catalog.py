@@ -1,4 +1,6 @@
 """Explicit trust catalog. A profile selects IDs, never arbitrary Python paths."""
+from functools import partial
+from .worker import ProcessFeature
 import importlib
 import json
 from pathlib import Path
@@ -14,7 +16,8 @@ TRUSTED={
 DEFAULT_PROFILE=ROOT/"profiles/default.json"
 
 
-def build_manager(*,data_dir,provider="auto",profile=None,model_override=None):
+def build_manager(*,data_dir,provider="auto",profile=None,model_override=None,task_execution="process"):
+    if task_execution not in {"process","inprocess"}:raise ValueError("Invalid task execution")
     raw=json.loads(Path(profile or DEFAULT_PROFILE).read_text(encoding="utf-8"))
     if not isinstance(raw,dict) or set(raw)!={"plugins","grants"}:raise ValueError("Profile requires plugins and grants")
     if not isinstance(raw["plugins"],list) or not all(isinstance(x,str) for x in raw["plugins"]):raise ValueError("Invalid plugins")
@@ -30,5 +33,6 @@ def build_manager(*,data_dir,provider="auto",profile=None,model_override=None):
             module,name=entry.split(":")
             getattr(importlib.import_module(module),name)(context)
         definitions.append(Definition(manifest,apply))
+    worker_options = None if model_override is not None or task_execution == "inprocess" else {"data_dir":str(Path(data_dir).resolve()),"provider":provider,"profile":str(Path(profile or DEFAULT_PROFILE).resolve())}
     return PluginManager(definitions,enabled=raw["plugins"],grants=raw["grants"],
-                         options={"data_dir":Path(data_dir),"provider":provider,"model_override":model_override})
+                         options={"data_dir":Path(data_dir),"provider":provider,"model_override":model_override,"wrap_feature":None if worker_options is None else partial(ProcessFeature, options=worker_options, factory=build_manager)})

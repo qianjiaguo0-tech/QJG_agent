@@ -25,6 +25,14 @@ class WritingStore:
               PRIMARY KEY(run_id,operation_id));
             """)
 
+        from .memory.store import MemoryStore
+        self.memory = MemoryStore(self)
+        from .canon import CanonStore
+        self.canon = CanonStore(self)
+
+    def memory_call(self, run_id, operation, tool, args):
+        return self.memory.execute(run_id, operation, tool, args)
+
     @contextmanager
     def connection(self):
         db = sqlite3.connect(self.path, timeout=5)
@@ -95,7 +103,6 @@ class WritingStore:
             if current != expected: raise Conflict("版本已改变，请重新读取")
             if not state["plan"]: raise Conflict("请先保存任务计划")
             if current and state["reads"].get(name) != current: raise Conflict("覆盖前必须读取当前版本")
-            if current == 0 and len(self.list(project)) >= 200: raise Conflict("作品文档数达到上限")
             revision=current+1
             db.execute("INSERT INTO documents VALUES(?,?,?,?,?,?)",
                        (project,name,revision,content,run_id,datetime.now(timezone.utc).isoformat()))
@@ -124,10 +131,22 @@ class WritingStore:
             db.execute("INSERT INTO documents VALUES(?,?,?,?,?,?)",(project,name,current+1,old[0],"user_restore",datetime.now(timezone.utc).isoformat()))
         return {"restored":name,"revision":current+1}
 
+    def directory(self, project):
+        docs=self.list(project)
+        return {"documents":docs[:40],"total":len(docs),"next_offset":40 if len(docs)>40 else None}
+
+    def latest_task(self, project):
+        with self.connection() as db:
+            row = db.execute("SELECT payload FROM writing_runs WHERE project=? ORDER BY rowid DESC LIMIT 1", (project,)).fetchone()
+        if not row:
+            return {}
+        task = json.loads(row[0])
+        return {key:task[key] for key in ('phase','plan','written') if key in task}
+
     def workspace(self, project):
         with self.connection() as db:
             rows=db.execute("SELECT id,payload FROM writing_runs WHERE project=? ORDER BY rowid DESC LIMIT 10",(project,)).fetchall()
-        return {"documents":self.list(project),"tasks":[dict(json.loads(row["payload"]),run_id=row["id"]) for row in rows]}
+        return {"canon":self.canon.snapshot(project),"memories":self.memory.items(project),"progress":self.memory.progress(project),"documents":self.list(project),"tasks":[dict(json.loads(row["payload"]),run_id=row["id"]) for row in rows]}
 
     def interrupt_pending(self):
         with self.connection() as db:

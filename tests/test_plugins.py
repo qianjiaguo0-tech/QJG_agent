@@ -79,7 +79,7 @@ class PluginTests(unittest.IsolatedAsyncioTestCase):
     async def test_second_feature_uses_same_host_without_business_branches(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
-            manager=build_manager(data_dir=root,provider="mock")
+            manager=build_manager(data_dir=root,provider="mock",task_execution="inprocess")
             class EchoFeature:
                 descriptor={"id":"echo","title":"测试能力","create_label":"新建测试",
                             "max_input":32000,"creation_form":False,"shortcuts":[],"workspace":None}

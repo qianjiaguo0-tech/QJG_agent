@@ -31,6 +31,7 @@ class SQLiteStore:
                     kind TEXT NOT NULL, data TEXT NOT NULL,
                     PRIMARY KEY (run_id, version)
                 );
+                CREATE TABLE IF NOT EXISTS model_calls (id TEXT PRIMARY KEY, run_id TEXT, at TEXT, status TEXT, elapsed_ms INTEGER, usage TEXT);
                 PRAGMA user_version=1;
             """)
 
@@ -87,3 +88,27 @@ class SQLiteStore:
                 (run_id,),
             ).fetchall()
         return [dict(version=v, at=at, kind=k, data=json.loads(d)) for v, at, k, d in rows]
+
+    def model_call(self, call_id, run_id, status, elapsed_ms=0, usage=None):
+        with self._connection() as db:
+            db.execute("INSERT INTO model_calls VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,elapsed_ms=excluded.elapsed_ms,usage=excluded.usage",
+                       (call_id,run_id,datetime.now(timezone.utc).isoformat(),status,elapsed_ms,encode(usage)))
+
+    def monitor(self, run_id):
+        run=self.load(run_id)
+        with self._connection() as db:
+            calls=db.execute("SELECT status,elapsed_ms,usage FROM model_calls WHERE run_id=?",(run_id,)).fetchall()
+        usages=[json.loads(c[2]) for c in calls]
+        known=[u for u in usages if u and 'prompt_tokens' in u and 'completion_tokens' in u]
+        events=self.events(run_id)[-30:]
+        finished={m.get('operation_id') for m in run['messages'] if m.get('role')=='tool'}
+        activity=[{'tool':m['tool_call']['name'],'document':m['tool_call'].get('arguments',{}).get('name'),
+                   'finished':m['tool_call']['operation_id'] in finished}
+                  for m in run['messages'] if 'tool_call' in m][-12:]
+        return {"run_id":run_id,"status":run["status"],"steps":run["steps"],"activity":activity,
+                "tool":run["pending"]["tool_name"] if run["pending"] else None,
+                "model_calls":len(calls),"model_active":run["status"]=="running" and any(c[0]=='running' for c in calls),
+                "model_elapsed_ms":sum(c[1] for c in calls),"usage_known_calls":len(known),
+                "prompt_tokens":sum(u['prompt_tokens'] for u in known),
+                "completion_tokens":sum(u['completion_tokens'] for u in known),
+                "events":[{"at":e['at'],"kind":e['kind']} for e in events]}

@@ -4,7 +4,7 @@ import asyncio
 import re
 from typing import Any
 from .contracts import ChatStore
-from ..errors import MODEL_ERRORS, Conflict
+from ..errors import MODEL_ERRORS, Conflict, ContextOverflow
 
 
 class ChatService:
@@ -31,7 +31,11 @@ class ChatService:
         return self._store.list_conversations()
 
     async def get(self,conversation_id):
-        return self._store.conversation(conversation_id)
+        conversation=self._store.conversation(conversation_id)
+        latest=next((m.get("run_id") for m in reversed(conversation["messages"]) if m.get("run_id")),None)
+        if latest:
+            conversation["monitor"]=self.plugins.services["runtime"][1].runs.monitor(latest)
+        return conversation
 
     async def send(self,conversation_id,content,request_id):
         conversation=self._store.conversation(conversation_id)
@@ -46,7 +50,7 @@ class ChatService:
             task=asyncio.create_task(self._reply(conversation_id,message_id))
             self._tasks[message_id]=task
             task.add_done_callback(lambda done:self._tasks.pop(message_id,None))
-        return self._store.conversation(conversation_id)
+        return await self.get(conversation_id)
 
     async def _reply(self,conversation_id,message_id):
         try:
@@ -67,6 +71,8 @@ class ChatService:
                 "needs_review":"任务结果需要核对，未自动重试。",
             }.get(status,"本次回复未完成，请稍后重试。")
             self._store.finish(message_id,status,content)
+        except ContextOverflow:
+            self._store.finish(message_id,"blocked","锁定设定超过本轮容量，已停止生成。请先精简锁定内容。")
         except asyncio.CancelledError:
             self._store.finish(message_id,"cancelled","已停止回复。")
             raise
@@ -92,13 +98,16 @@ class ChatService:
         task=self._tasks.get(message_id)
         if task:
             task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
             self._store.finish(message_id,"cancelled","已停止回复。")
-        return self._store.conversation(conversation_id)
+        return await self.get(conversation_id)
 
     async def close(self):
         tasks=list(self._tasks.items())
         for message_id,task in tasks:
             task.cancel()
-            self._store.finish(message_id,"cancelled","服务已停止，本次回复已取消。")
+
         await asyncio.gather(*(task for _,task in tasks),return_exceptions=True)
+        for message_id, task in tasks:
+            self._store.finish(message_id,"cancelled","服务已停止，本次回复已取消。")
         await self.plugins.close()

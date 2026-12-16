@@ -14,12 +14,12 @@ ALLOWED = {
     "runtime": {"contracts", "errors", "policy", "serialization", "runtime"},
     "storage": {"errors", "serialization", "storage"},
     "adapters": {"contracts", "adapters", "errors"},
-    "plugins": {"plugins", "errors"},
+    "plugins": {"plugins", "errors", "contracts", "harness"},
     "harness": {"contracts", "policy", "loop", "execution", "runtime"},
     "cli": {"__init__", "adapters", "plugins", "harness", "storage", "web"},
     "chat": {"chat", "errors"},
     "web": {"web", "chat", "storage", "errors", "plugins"},
-    "capabilities": {"capabilities", "contracts", "harness", "policy", "errors", "storage", "adapters"},
+    "capabilities": {"capabilities", "contracts", "harness", "policy", "errors", "storage", "adapters", "plugins"},
 }
 
 

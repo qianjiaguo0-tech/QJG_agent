@@ -86,3 +86,32 @@ API Key仍从后端环境读取，不存入profile、清单或网页。
 - [Web Slots](https://deepseek-harness.github.io/deepseek-harness/en/reference/subsystems/slots)：功能贡献UI而非相互导入组件。
 
 本实现借鉴这些原则，仍使用Python和原有自研Harness，不依赖Cordis或LangGraph，也不声称具备DeepSeek Harness全部能力。
+
+## 任务进程执行（2026-11-18）
+
+通过 catalog.build_manager 启动的聊天和小说任务默认将 run() 放到独立 spawn 子进程；宿主仍承担插件加载、任务创建、工作台和版本操作。这是可信插件的任务故障隔离，不是整个插件的隔离加载。manifest.execution=worker 仍拒绝，避免误称已支持任意隔离插件。
+
+监督器以 JSON 管道接收结果，限制结果为 2 MB，墙钟限额 660 秒；取消、超时、崩溃均回收子进程，不自动重试。停止接口等待回收完成再返回。Worker 不重新执行启动钩子，防止把其他任务标为中断。
+
+Worker 按可信目录及 profile 重建运行依赖；动态内存注册的插件需使用 task_execution="inprocess"。注入 model_override 的测试也使用进程内模式。新插件必须能够从可信目录和 profile 重建；依赖启动钩子的功能暂不适用于此任务执行方式。
+
+硬终止可能保留 running/pending 的任务记录，已提交的作品仍保存；不清空未决操作，不自动恢复同一任务。继续请求会创建新任务；原任务需核对后走既有人工恢复接口。
+
+子进程以同一用户身份运行，继承环境（包括模型密钥），仍可访问宿主文件和网络。尚无 CPU/内存配额、进程树沙箱或凭据代理；daemon 模式不等于阻止任意系统子进程。禁止把此模式用于不可信插件。
+
+## Worker 状态收尾（2026-11-18）
+监督器确认子进程回收后，持久化 cancelled / exhausted / failed；存在 pending 时一律保留操作内容并进入 needs_review。不覆盖已完成结果，重复收尾不增加事件。小说工作台同步阶段，聊天显示中断原因与下一步提示。正常关闭服务等待回收和收尾，不提前把待核对任务覆盖成取消。
+
+突然杀死整个宿主与正常关闭不同：没有确认旧 Worker 已退出时，不自动接管或改写其 Harness 状态。重启页面显示中断及核对提示；旧任务仍需操作员确认进程已停止，再使用既有 recover/resolve 接口。尚未提供页面一键核对或跨进程故障接管。
+
+## Worker RPC v1（2026-11-18）
+
+默认任务路径已升级为独立 Python 子进程 + 私有 stdin/stdout JSON RPC。模型和数据库实例只在宿主构建；Worker 内使用 ModelProxy / StoreProxy。启动使用 -I 及环境白名单（Windows 系统目录、临时目录、PATH），不继承 DEEPSEEK_API_KEY、其他 token 或 PYTHONPATH；Windows 无可见子进程窗口。旧 multiprocessing 监督函数仅保留既有测试覆盖，已不用于业务任务。
+
+协议提供版本、单调请求 ID、2 MB 帧上限、模型请求超时和整任务墙钟限额。未知方法拒绝；重复 ID 拒绝，断连不重发。错误只返回固定类别，不发送宿主异常正文。取消将取消宿主模型请求、回收 Worker，再由已有生命周期收尾；远端模型计费停止仍无保证。
+
+每个任务建立独立 Broker，方法表由可信插件在宿主生成。runs 仅允许指定 run_id，保存时禁止改写任务策略；模型工具名称受任务允许列表约束。小说读写绑定作品，写入校验 pending 的 operation_id、工具名和完整参数，再进入原有版本检查与去重事务。不开放确认、恢复、任意 SQL 或任意路径操作。插件接入需实现 worker_rpc / worker_stopped，并提供可由宿主指定的可信 Worker 工厂。
+
+这是受限资源接口，不是恶意代码沙箱：同用户 Worker 仍可能绕过代理直接访问文件、网络或用户级凭据。运行快照和审稿元数据仍由可信 Worker 提交，宿主并未完整重演所有状态转换。无系统级 ACL/容器、进程树限制、自动故障接管或插件热更新。本阶段不宣称支持不可信第三方插件。
+
+模块依赖更新：plugins RPC 装配层允许依赖 contracts 与 Harness；capabilities 允许引用通用 RPC 服务构造函数，核心 Harness/Loop/Runtime 不反向依赖插件。

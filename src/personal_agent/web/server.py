@@ -86,6 +86,16 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not self.authorized(mutation):
                 self.send_data(403, {"error": "请求来源或令牌无效"})
+                # Closing with unread POST bytes can reset the socket on Windows
+                # before the client receives the 403. Discard without parsing.
+                if mutation and not self.headers.get("Transfer-Encoding"):
+                    length = self.headers.get("Content-Length", "")
+                    if length.isascii() and length.isdigit() and len(length) <= 6 and int(length) <= 131072:
+                        self.connection.settimeout(0.2)
+                        try:
+                            self.rfile.read(int(length))
+                        except OSError:
+                            pass
                 return
             path = urlsplit(self.path).path
             if not mutation and path in ASSETS:

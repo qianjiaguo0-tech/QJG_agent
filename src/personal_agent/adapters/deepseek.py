@@ -72,6 +72,7 @@ class DeepSeekModel:
                         if len(raw) > 2_000_000:
                             raise ModelError("invalid_response")
             data = json.loads(raw)
+            usage={k:v for k,v in data.get("usage",{}).items() if k in {"prompt_tokens","completion_tokens"} and type(v) is int and v>=0}
             choice = data["choices"][0]
             message = choice["message"]
             if message.get("tool_calls"):
@@ -84,7 +85,7 @@ class DeepSeekModel:
                 arguments=json.loads(function["arguments"])
                 if not isinstance(arguments,dict) or not isinstance(function["name"],str):
                     raise ModelError("invalid_response")
-                return Turn(call=ToolCall(function["name"],arguments))
+                return Turn(call=ToolCall(function["name"],arguments),usage=usage)
             if choice.get("finish_reason") == "length":
                 raise ModelError("output_limit")
             if choice.get("finish_reason") != "stop":
@@ -92,7 +93,7 @@ class DeepSeekModel:
             content = message.get("content")
             if not isinstance(content, str) or not content.strip():
                 raise ModelError("invalid_response")
-            return Turn(answer=content)
+            return Turn(answer=content,usage=usage)
         except asyncio.CancelledError:
             raise
         except ModelError:

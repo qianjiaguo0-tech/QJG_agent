@@ -8,8 +8,13 @@ class ChatFeature:
     actions={}
 
     def __init__(self,runtime):
+        self.runtime=runtime
         self.harness=runtime.harness_factory(runtime.model,runtime.runs)
         self.policy=RunPolicy(model_timeout_seconds=120)
+
+    def worker_rpc(self,run_id):
+        from ...plugins.rpc import runtime_services
+        return ({"factory":"personal_agent.capabilities.chat.plugin:worker_factory","public":self.runtime.public}, runtime_services(self.runtime,run_id))
 
     def validate(self,brief,title):
         pass
@@ -21,6 +26,9 @@ class ChatFeature:
     async def run(self,run_id):
         return await self.harness.run(run_id)
 
+    def worker_stopped(self,run_id,reason):
+        return self.harness.worker_stopped(run_id,reason)
+
     def workspace(self,project):
         return {"available":False,"documents":[],"tasks":[]}
 
@@ -30,3 +38,7 @@ class ChatFeature:
 
 def apply(context):
     context.feature(ChatFeature(context.require("runtime")))
+
+
+def worker_factory(runtime, artifacts):
+    return ChatFeature(runtime)

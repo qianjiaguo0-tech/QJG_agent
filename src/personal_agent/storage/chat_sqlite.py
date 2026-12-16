@@ -124,5 +124,5 @@ class SQLiteChatStore:
 
     def interrupt_pending(self):
         with self.connection() as db:
-            db.execute("UPDATE chat_messages SET status='interrupted', content='服务曾中断，这条回复没有自动重试。' WHERE status IN ('queued','running')")
+            db.execute("UPDATE chat_messages SET status='interrupted', content='服务曾中断，这条回复没有自动重试。已保存成果保留，请先核对作品和未完成操作，再决定是否发送新指令。' WHERE status IN ('queued','running')")
             db.execute("UPDATE conversations SET active_message_id=NULL WHERE active_message_id IS NOT NULL")

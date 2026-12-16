@@ -724,3 +724,8 @@ textarea::placeholder {
 #document-version { max-width:100%; }
 #document-error { color:#a33434; }
 #artifact-workspace { max-height:34vh; overflow:auto; }
+#project-memories details { margin: 10px 0; padding: 10px; border: 1px solid #bbc9bf; border-radius: 8px; }
+#project-memories textarea { display: block; box-sizing: border-box; width: 100%; min-height: 90px; padding: 10px; border: 1px solid #bbc9bf; border-radius: 6px; resize: vertical; background: white; }
+#project-memories label { display: block; margin: 10px 0; font-size: 13px; }
+#project-memories button { padding: 8px; margin: 4px; border: 1px solid #bbc9bf; border-radius: 6px; background: white; cursor: pointer; }
+#project-memories button:disabled { opacity: .5; cursor: default; }

@@ -17,15 +17,52 @@ class NovelFeature:
     descriptor={"id":"novel","title":"小说创作","create_label":"新建小说","brief_label":"创作设定",
                 "creation_form":True,"brief_required":True,"workspace":"documents","max_input":24000,"shortcuts":SHORTCUTS,
                 "phase_labels":{"writing":"写作","planning":"规划","reviewing":"检查","revising":"修订"},
-                "limits":"每轮最多16次决策、3次模型检查、10分钟。新草稿不覆盖已确认版本。"}
-    actions={"document":{"mutates":False},"confirm":{"mutates":True},"restore":{"mutates":True}}
+                "limits":"每轮最多64次决策、9次模型检查、10分钟。新草稿不覆盖已确认版本。"}
+    actions={"workspace_page":{"mutates":False},"document":{"mutates":False},"confirm":{"mutates":True},"restore":{"mutates":True},"edit_memory":{"mutates":True},"accept_chapter":{"mutates":True},"lock_fact":{"mutates":True}}
 
-    def __init__(self,runtime,data_dir):
+    def __init__(self,runtime,data_dir=None,store=None):
         self.runtime=runtime
-        self.agent=WritingAgent(runtime.model,runtime.runs,WritingStore(data_dir/"novels.sqlite3"),
+        self.agent=WritingAgent(runtime.model,runtime.runs,store if store is not None else WritingStore(data_dir/"novels.sqlite3"),
                                 harness_factory=runtime.harness_factory)
         self.offline=runtime.public["mode"]=="mock"
         self.mock=runtime.harness_factory(runtime.model,runtime.runs)
+
+    def worker_rpc(self,run_id):
+        from ...plugins.rpc import runtime_services
+        from .tools import valid_name
+        services=runtime_services(self.runtime,run_id)
+        store=self.agent.store
+        if not self.offline:
+            project=store.state(run_id)["project"]
+            def state(key):
+                if key!=run_id: raise PermissionError()
+                return store.state(key)
+            def update(key,**changes):
+                if key!=run_id or set(changes)-{"plan","reads","written","reviews","phase","listed","memory_loaded","memory_context","chapter_cards"}: raise PermissionError()
+                return store.update(key,**changes)
+            def listing(key):
+                if key!=project: raise PermissionError()
+                return store.directory(key)
+            def read(key,name,revision=0):
+                if key!=project: raise PermissionError()
+                valid_name(name)
+                return store.read(key,name,revision)
+            def write(key,operation,name,content,expected):
+                if key!=run_id: raise PermissionError()
+                pending=self.runtime.runs.load(run_id)["pending"]
+                if not pending or pending["operation_id"]!=operation or pending["tool_name"]!="write_document": raise PermissionError()
+                if pending["arguments"]!={"name":name,"content":content,"expected_revision":expected}: raise PermissionError()
+                valid_name(name)
+                if not isinstance(content,str) or len(content)>16000: raise ValueError()
+                return store.write(key,operation,name,content,expected)
+            def memory_call(key,operation,tool,args):
+                if key!=run_id: raise PermissionError()
+                pending=self.runtime.runs.load(run_id)["pending"]
+                if not pending or pending["operation_id"]!=operation or pending["tool_name"]!=tool or pending["arguments"]!=args: raise PermissionError()
+                return store.memory_call(key,operation,tool,args)
+            services["artifacts.memory_call"]=memory_call
+            services.update({"artifacts.state":state,"artifacts.update":update,"artifacts.directory":listing,"artifacts.read":read,"artifacts.write":write})
+        return ({"factory":"personal_agent.capabilities.novel.plugin:worker_factory","public":self.runtime.public},services)
 
     def start(self):
         self.agent.start()
@@ -40,10 +77,41 @@ class NovelFeature:
     async def run(self,run_id):
         return await (self.mock.run(run_id) if self.offline else self.agent.run(run_id))
 
-    def workspace(self,project):
-        return dict(self.agent.workspace(project),available=not self.offline)
+    def worker_stopped(self,run_id,reason):
+        result = self.mock.worker_stopped(run_id,reason)
+        if not self.offline:
+            self.agent.store.update(run_id,phase=result["status"])
+        return result
+
+    def workspace(self,project,offset=0):
+        if type(offset) is not int or offset<0:
+            raise ValueError("Invalid page")
+        data=self.agent.workspace(project)
+        canon=data["canon"]
+        counts={}
+        for container,key in ((data,"documents"),(data,"memories"),(data["progress"],"chapters"),
+                              (canon,"facts"),(canon,"candidates")):
+            rows=container[key]
+            counts[key]=len(rows)
+            container[key]=rows[offset:offset+20]
+        names={c["name"] for c in canon["candidates"]}
+        canon["cards"]=[c for c in canon["cards"] if c["name"] in names]
+        canon["accepted"]=[{"name":c["name"],"candidate_revision":c["candidate_revision"]}
+                           for c in canon["accepted"] if c["name"] in names]
+        data["tasks"]=[{k:t[k] for k in ("run_id","plan","phase","reviews") if k in t}
+                       for t in data["tasks"]]
+        return dict(data,available=not self.offline,paging={"offset":offset,"counts":counts,
+                    "next":offset+20 if max(counts.values())>offset+20 else None})
 
     def action(self,project,action,arguments):
+        if action=="workspace_page":
+            return self.workspace(project,arguments.get("offset"))
+        if action=="lock_fact":
+            return self.agent.store.canon.lock(project,arguments)
+        if action=="accept_chapter":
+            return self.agent.store.canon.accept(project,arguments)
+        if action=="edit_memory":
+            return self.agent.store.memory.manual(project,arguments)
         if action=="document":
             if set(arguments)-{"name","revision"}:raise ValueError("Unknown arguments")
             return self.agent.document(project,arguments.get("name"),arguments.get("revision",0))
@@ -57,3 +125,7 @@ def apply(context):
     feature=NovelFeature(context.require("runtime"),context.options["data_dir"])
     context.feature(feature)
     context.on_start(feature.start)
+
+
+def worker_factory(runtime, artifacts):
+    return NovelFeature(runtime,store=artifacts)

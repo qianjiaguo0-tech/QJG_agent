@@ -66,7 +66,7 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([m["role"] for m in self.model.seen[-1]], ["user", "assistant", "user"])
         self.assertEqual(self.model.seen[-1][0]["content"], "第一条")
         reopened = SQLiteChatStore(self.store.path)
-        self.assertEqual(reopened.conversation(c["id"]), result)
+        self.assertEqual(reopened.conversation(c["id"]), {k:v for k,v in result.items() if k!="monitor"})
         self.assertEqual(result["title"], "第一条")
 
     async def test_request_retry_is_idempotent_even_after_completion(self):

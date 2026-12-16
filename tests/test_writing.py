@@ -114,4 +114,4 @@ class WritingTests(unittest.IsolatedAsyncioTestCase):
         run=agent.create("a","x","x")
         result=await agent.run(run)
         self.assertEqual(result["status"],"exhausted")
-        self.assertEqual(result["steps"],16)
+        self.assertEqual(result["steps"],64)
