@@ -37,6 +37,16 @@ class CanonTests(unittest.TestCase):
  def test_document_change_rejects_stale_candidate(self):
   self.stage();self.s.update('r',reads={'chapter_001':1});self.s.write('r','w2','chapter_001','新正文',1)
   with self.assertRaises(Conflict):self.s.canon.accept('p',{'name':'chapter_001','candidate_revision':1})
+ def test_legacy_attribute_and_same_chapter_correction(self):
+  self.stage()
+  self.s.canon.accept('p',{'name':'chapter_001','candidate_revision':1})
+  self.card(1)
+  self.s.update('r',reviews=[{'passed':True,'versions':{'chapter_001':1},'cards':{'chapter_001':2}}])
+  self.stage(expected=1,card=2,value='不具备游泳能力')
+  self.s.canon.accept('p',{'name':'chapter_001','candidate_revision':2})
+  rows=self.call('query_graph',dict(entity='linyu',chapter=1,mode='history',offset=0))['items']
+  self.assertEqual([r['value'] for r in rows],['不具备游泳能力'])
+  self.assertNotIn('target',rows[0])
  def test_chapter_zero_is_valid_empty_prologue(self):
   result=self.s.canon.snapshot('p',0)
   self.assertEqual(result['facts'],[])

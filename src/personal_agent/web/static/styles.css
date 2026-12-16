@@ -729,3 +729,13 @@ textarea::placeholder {
 #project-memories label { display: block; margin: 10px 0; font-size: 13px; }
 #project-memories button { padding: 8px; margin: 4px; border: 1px solid #bbc9bf; border-radius: 6px; background: white; cursor: pointer; }
 #project-memories button:disabled { opacity: .5; cursor: default; }
+
+.story-graph { margin:12px 0; padding:10px; border:1px solid #bbc9bf; border-radius:8px; overflow-wrap:anywhere; }
+.story-graph summary { cursor:pointer; font-weight:600; }
+.story-graph form { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+.story-graph input,.story-graph select,.story-graph button { padding:7px; border:1px solid #bbc9bf; border-radius:6px; color:inherit; background:white; }
+.story-graph input { width:9em; }
+.story-graph input[type=number] { width:5em; }
+.story-graph button { background:#365942; color:white; cursor:pointer; }
+.story-graph article { border-top:1px solid #dce5dc; margin:8px 0; padding:8px 0; }
+.story-graph article div { color:#58694f; font-size:13px; margin:5px 0; }

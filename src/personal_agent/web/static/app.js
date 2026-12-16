@@ -572,7 +572,7 @@ function renderCanon(id, canon) {
   catch(error){notice(error.message);button.disabled=false;}
  }
  for(const fact of canon.facts){
-  const row=document.createElement("p");row.textContent=fact.entity+" / "+fact.attribute+"："+fact.value+"（第"+fact.valid_from+"章起，来源 "+fact.source+" v"+fact.source_revision+"）"+(fact.stale_source?"【来源已修改，需重新核对】":"");
+  const row=document.createElement("p");row.textContent=fact.entity+" / "+fact.attribute+(fact.target?" → "+fact.target:fact.target===null?"（已解除）":"")+"："+fact.value+"（第"+fact.valid_from+"章起，来源 "+fact.source+" v"+fact.source_revision+"）"+(fact.stale_source?"【来源已修改，需重新核对】":"");
   const button=document.createElement("button");button.textContent=fact.locked?"解锁事实":"锁定事实";button.disabled=Boolean(state.conversation?.active_message_id);
   button.onclick=()=>action("lock_fact",{id:fact.id,expected_revision:canon.revision,locked:!fact.locked},button);row.append(button);root.append(row);
  }
@@ -585,4 +585,53 @@ function renderCanon(id, canon) {
   button.onclick=()=>action("accept_chapter",{name:candidate.name,candidate_revision:candidate.revision},button);
   panel.append(label,body,button);root.append(panel);
  }
+ renderGraph(root,id);
+}
+
+function renderGraph(root,id) {
+ const box=document.createElement("details");
+ box.className="story-graph";
+ box.innerHTML=`<summary>知识图谱与时间线</summary>
+   <form>
+    <label>截至第 <input name="chapter" type="number" min="0" step="1" placeholder="最新"> 章</label>
+    <label>实体 ID <input name="entity" placeholder="全部，如 linyu" maxlength="64" pattern="[a-z][a-z0-9_\\-]{0,63}"></label>
+    <select name="mode" aria-label="查询范围"><option value="current">当章状态</option><option value="history">变更历史</option></select>
+    <button>查询图谱</button>
+   </form><div aria-live="polite"></div>`;
+ root.append(box);
+ const form=box.querySelector("form"), output=box.querySelector("div");
+ let serial=0;
+ async function show(query, offset=0) {
+  const token=++serial;
+  output.textContent="正在读取已验收事实…";
+  try {
+   const result=await api("/api/conversations/"+id+"/actions",{method:"POST",
+    body:JSON.stringify({action:"query_graph",arguments:{...query,offset}})});
+   if(token!==serial || !box.isConnected) return;
+   output.textContent=result.total?"共 "+result.total+" 条 · 正式库 v"+result.canon_revision:"此范围没有已验收的事实。";
+   for(const f of result.items) {
+    const row=document.createElement("article");
+    const heading=document.createElement("strong");
+    heading.textContent=f.entity+" / "+f.attribute+(f.target?" → "+f.target:f.target===null?"（已解除）":"")+" · "+f.value;
+    const period=document.createElement("div");
+    period.textContent="第 "+f.valid_from+" 章"+(f.valid_until?" 至第 "+(f.valid_until-1)+" 章":"起")+" · "+f.source+" v"+f.source_revision+(f.locked?" · 已锁定":"")+(f.stale_source?" · 来源已修改，请核对":"");
+    const quote=document.createElement("q");
+    quote.textContent=f.quote;
+    row.append(heading,period,quote);
+    output.append(row);
+   }
+   for(const [label,start] of [["回到首条",offset?0:null],["查看更多",result.next_offset]]) {
+    if(start===null) continue;
+    const button=document.createElement("button");
+    button.textContent=label;
+    button.onclick=()=>show(query,start);
+    output.append(button);
+   }
+  } catch(error) {if(token===serial) output.textContent=error.message;}
+ }
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const fields=new FormData(form);
+  show({chapter:Number(fields.get("chapter")||1000000),entity:fields.get("entity")||"*",mode:fields.get("mode")});
+ };
 }

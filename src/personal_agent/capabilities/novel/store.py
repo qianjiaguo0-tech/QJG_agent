@@ -30,6 +30,10 @@ class WritingStore:
         from .canon import CanonStore
         self.canon = CanonStore(self)
 
+    def review_graph(self, run_id):
+        from .graph import review_context
+        return review_context(self, run_id)
+
     def memory_call(self, run_id, operation, tool, args):
         return self.memory.execute(run_id, operation, tool, args)
 

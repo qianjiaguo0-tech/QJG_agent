@@ -18,7 +18,7 @@ class NovelFeature:
                 "creation_form":True,"brief_required":True,"workspace":"documents","max_input":24000,"shortcuts":SHORTCUTS,
                 "phase_labels":{"writing":"写作","planning":"规划","reviewing":"检查","revising":"修订"},
                 "limits":"每轮最多64次决策、9次模型检查、10分钟。新草稿不覆盖已确认版本。"}
-    actions={"workspace_page":{"mutates":False},"document":{"mutates":False},"confirm":{"mutates":True},"restore":{"mutates":True},"edit_memory":{"mutates":True},"accept_chapter":{"mutates":True},"lock_fact":{"mutates":True}}
+    actions={"query_graph":{"mutates":False},"workspace_page":{"mutates":False},"document":{"mutates":False},"confirm":{"mutates":True},"restore":{"mutates":True},"edit_memory":{"mutates":True},"accept_chapter":{"mutates":True},"lock_fact":{"mutates":True}}
 
     def __init__(self,runtime,data_dir=None,store=None):
         self.runtime=runtime
@@ -60,6 +60,10 @@ class NovelFeature:
                 pending=self.runtime.runs.load(run_id)["pending"]
                 if not pending or pending["operation_id"]!=operation or pending["tool_name"]!=tool or pending["arguments"]!=args: raise PermissionError()
                 return store.memory_call(key,operation,tool,args)
+            def review_graph(key):
+                if key!=run_id: raise PermissionError()
+                return store.review_graph(key)
+            services["artifacts.review_graph"]=review_graph
             services["artifacts.memory_call"]=memory_call
             services.update({"artifacts.state":state,"artifacts.update":update,"artifacts.directory":listing,"artifacts.read":read,"artifacts.write":write})
         return ({"factory":"personal_agent.capabilities.novel.plugin:worker_factory","public":self.runtime.public},services)
@@ -104,6 +108,10 @@ class NovelFeature:
                     "next":offset+20 if max(counts.values())>offset+20 else None})
 
     def action(self,project,action,arguments):
+        if action=="query_graph":
+            from .graph import query
+            if set(arguments)!={"entity","chapter","mode","offset"}: raise ValueError("Invalid graph fields")
+            return query(self.agent.store, project, **arguments)
         if action=="workspace_page":
             return self.workspace(project,arguments.get("offset"))
         if action=="lock_fact":

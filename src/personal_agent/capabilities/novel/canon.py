@@ -1,6 +1,7 @@
 """Transactional chapter acceptance and versioned story facts, owned by host."""
 import json
 from .memory.schema import identifier
+from .graph import validate_edge, check_transition
 from ...errors import Conflict, StoryConflict
 
 
@@ -75,8 +76,9 @@ class CanonStore:
             if not row or row[0]!=args['document_revision']:raise StoryConflict('document_version')
             seen=set()
             for fact in facts:
-                if not isinstance(fact,dict) or set(fact)!={'id','entity','attribute','value','valid_from','quote'}:raise ValueError('Invalid fact fields')
+                if not isinstance(fact,dict) or set(fact)-{'target'}!={'id','entity','attribute','value','valid_from','quote'}:raise ValueError('Invalid fact fields')
                 for key in ('id','entity','attribute'):identifier(fact[key])
+                validate_edge(fact)
                 text(fact['value'],1000);text(fact['quote'],1000);number(fact['valid_from'],1)
                 if fact['valid_from']!=card['chapter'] or fact['quote'] not in row[1]:raise StoryConflict('evidence')
                 identity=(fact['entity'],fact['attribute'])
@@ -116,7 +118,7 @@ class CanonStore:
                     if existing_fact['id']!=fact['id'] and (existing_fact['entity'],existing_fact['attribute'])==(fact['entity'],fact['attribute']):raise Conflict('同一实体属性必须复用既有事实ID')
                 old=previous.get(fact['id'])
                 if old and (old['entity']!=fact['entity'] or old['attribute']!=fact['attribute']):raise Conflict('事实ID不能更换实体或属性')
-                if old and old.get('locked') and old['value']!=fact['value']:raise Conflict('正式事实已锁定，请先由用户解锁')
+                check_transition(old, fact)
                 if old and fact['valid_from']<old['valid_from']:raise Conflict('不能倒写正式时间线')
                 fact.update(source=args['name'],source_revision=latest,locked=old.get('locked',False) if old else False)
             progress=self.works.memory.progress(project,db)

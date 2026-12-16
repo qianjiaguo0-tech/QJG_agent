@@ -49,6 +49,9 @@ class MemoryStore:
             return self._save(db,project,value)
     def execute(self,run_id,operation,tool,args):
         state=self.works.state(run_id);project=state['project']
+        if tool=='query_graph':
+            from ..graph import query
+            return query(self.works, project, **args)
         if tool=='search_passages':
             with self.works.connection() as db:
                 return passages(db,project,args['query'],args['offset'])
